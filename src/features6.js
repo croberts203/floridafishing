@@ -12,6 +12,7 @@ var FEATURES = [
   { g: 'Forecast screen', k: 'marine', name: 'Marine forecast & advisories', help: 'Seas, wind and small craft advisories — for boaters' },
   { g: 'Forecast screen', k: 'rules', name: 'Fishing rules', help: 'Size, bag limits and seasons' },
   { g: 'Forecast screen', k: 'flybench', name: 'Fly recipes (Fly Bench)', help: 'Flies to tie for the fish you’re after' },
+  { g: 'Forecast screen', k: 'hatchmatch', name: 'Hatch Match (freshwater)', help: 'Photograph the bugs in the water and get the flies to tie' },
   { g: 'More', k: 'alerts', name: 'Bite alerts', help: 'Notifications when your spot is about to fire' },
   { g: 'More', k: 'map', name: 'Map', help: 'Your spots, catches, hot spots and boat ramps' },
   { g: 'More', k: 'clean', name: 'Clean your catch', help: 'Fillet videos and gear for each fish' },
