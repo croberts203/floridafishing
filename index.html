@@ -151,6 +151,18 @@ h1{overflow:hidden;text-overflow:ellipsis}.seg{flex:none}
 .installcard{border-color:var(--accent)}
 .instep{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px solid rgba(255,255,255,.08)}
 .instep>span{width:28px;height:28px;border-radius:50%;background:var(--accent);color:#06222a;display:grid;place-items:center;font-weight:700;flex:0 0 auto}
+
+/* Hatch Match (freshwater spots) */
+.hmcta{display:flex;align-items:center;gap:12px;width:100%;margin:10px 0 2px;padding:12px 14px;border:0;border-radius:14px;background:#182241;color:#fff5d9;text-align:left;cursor:pointer;font:inherit}
+.hmcta-t{flex:1;min-width:0}.hmcta-t b{display:block;font-size:1rem}.hmcta-t span{display:block;font-size:.82rem;opacity:.85;line-height:1.35}
+.hmcta-go{flex:none;background:#c9a24a;color:#182241;font-weight:800;font-size:.85rem;border-radius:999px;padding:8px 12px}
+.hmov{position:fixed;inset:0;z-index:2147482000;background:#f7f3e8;display:none;flex-direction:column}
+.hmov-bar{flex:none;display:flex;align-items:center;gap:10px;background:#182241;color:#fff5d9;padding:calc(env(safe-area-inset-top) + 10px) 12px 10px}
+.hmov-back{border:0;background:#fff5d9;color:#182241;font-weight:800;border-radius:999px;padding:7px 14px;font:inherit;font-weight:800;cursor:pointer}
+.hmov-t{font-weight:800}.hmov-t small{font-weight:600;opacity:.7;font-size:.75rem}
+.hmov-body{flex:1;overflow:auto;-webkit-overflow-scrolling:touch}
+#hmroot{max-width:760px;margin:0 auto;padding:12px 14px calc(40px + env(safe-area-inset-bottom))}
+html.hmlock,html.hmlock body{overflow:hidden}
 </style></head>
 <body>
 <header><div class="hrow"><span id="logo"></span><h1>Fish Bite Forecast<small>Bites · tides · marine</small></h1><div class="seg" id="flyseg"></div></div></header>
@@ -1968,6 +1980,7 @@ function viewForecast() {
   html += `<div class="card"><div class="banner">${Art.scene(r.sp.id, sp.water, { night: false })}<div class="cap">${esc(WATER_LABEL[sp.water] || '')}</div></div><div class="hrow"><div style="flex:1"><div class="muted small">${fmtD(state.day0)} · ${esc(sp.name)}</div><h2 style="margin:2px 0 0">${esc(r.sp.name)}${state.fly ? ' on fly' : ''}</h2></div>${WEB && featOn('alerts') ? '<button class="bell" data-albell="1" title="Set a bite alert" aria-label="Set a bite alert">🔔</button>' : ''}${badge(r.day)}</div>
   <div class="small muted" style="margin-top:4px">${rt} · season ${Math.round(r.season * 10)}/10 · water ~${Math.round(r.wt)}°F${r.pat ? ` · tuned by your ${r.pat.n} logged catches` : ''}</div>
   ${WEB && state.fly && featOn('flybench') ? flyBench(r.sp.id, true) : ''}
+  ${WEB && typeof hatchCard === 'function' ? hatchCard(sp) : ''}
   ${WEB && (c.flowTxt || c.windTxt) ? `<div class="small" style="margin-top:6px">${c.flowTxt ? '🌊 ' + esc(c.flowTxt) + '<br>' : ''}${c.windTxt ? '💨 ' + esc(c.windTxt) : ''}</div>` : ''}
   ${wins.map(w => `<div class="win"><b>${fmtT(w.a)} – ${fmtT(w.b)}</b> ${badge(w.peak)}<div class="small muted">${esc(w.why.join(' · ') || 'best overlap of factors')}</div></div>`).join('')}
   ${WEB && featOn('colors') ? colorCard(r, sp, c) : ''}
@@ -3552,6 +3565,7 @@ var FEATURES = [
   { g: 'Forecast screen', k: 'marine', name: 'Marine forecast & advisories', help: 'Seas, wind and small craft advisories — for boaters' },
   { g: 'Forecast screen', k: 'rules', name: 'Fishing rules', help: 'Size, bag limits and seasons' },
   { g: 'Forecast screen', k: 'flybench', name: 'Fly recipes (Fly Bench)', help: 'Flies to tie for the fish you’re after' },
+  { g: 'Forecast screen', k: 'hatchmatch', name: 'Hatch Match (freshwater)', help: 'Photograph the bugs in the water and get the flies to tie' },
   { g: 'More', k: 'alerts', name: 'Bite alerts', help: 'Notifications when your spot is about to fire' },
   { g: 'More', k: 'map', name: 'Map', help: 'Your spots, catches, hot spots and boat ramps' },
   { g: 'More', k: 'clean', name: 'Clean your catch', help: 'Fillet videos and gear for each fish' },
@@ -3687,6 +3701,73 @@ document.addEventListener('click', e => {
   Store.saveSettings(); toast('Set up — change anything in Settings → Your features'); render();
   if (window.Stats) { Stats.track('howfish_set'); on.forEach(x => Stats.track('hf_' + x.replace(':', '_'))); }
 });
+
+// ===== Hatch Match (freshwater): photo of the bugs in the river -> what's hatching -> flies to tie =====
+// The feature lives in Fly Bench (app.flytyingrecipes.org/hatchmatch/) and is loaded from there, so both apps
+// always run the same version. Same Supabase project and login, so Hatch Match Pro unlocks in both.
+var HM_APP = 'https://app.flytyingrecipes.org';
+var HM_WATERS = ['fresh', 'greatlakes'];
+var HMX = { st: 'idle', inst: null };
+function hatchOn(sp) { return WEB && featOn('hatchmatch') && sp && HM_WATERS.includes(sp.water); }
+function hatchCard(sp) {
+  if (!hatchOn(sp)) return '';
+  return `<button class="hmcta" data-hatch="1" aria-label="Open Hatch Match"><span class="hmcta-t"><b>Hatch Match</b><span>What are the fish eating here? Photograph the bugs and get the flies to tie for today's water.</span></span><span class="hmcta-go">Scan bugs</span></button>`;
+}
+function hmLoadAssets() {
+  if (HMX.st === 'ok') return Promise.resolve();
+  if (HMX.p) return HMX.p;
+  const css = href => new Promise(res => { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = href; l.onload = l.onerror = res; document.head.appendChild(l); });
+  const js = src => new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('load ' + src)); document.head.appendChild(s); });
+  HMX.st = 'loading';
+  HMX.p = Promise.all([
+    css('https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,700&display=swap'),
+    css(HM_APP + '/hatchmatch/hm-base.css'), css(HM_APP + '/hatchmatch/hatchmatch.css'),
+    js(HM_APP + '/hatchmatch/data.js'), js(HM_APP + '/billing.js'),
+  ]).then(() => { HMX.st = 'ok'; }).catch(e => { HMX.st = 'error'; HMX.p = null; throw e; });
+  return HMX.p;
+}
+// Conditions this app already knows for the day, handed to Hatch Match so the user doesn't enter them twice.
+function hmCond() {
+  const c = cond(), sp = spot();
+  const sky = { sun: 'sun', partly: 'partly', overcast: 'overcast', rain: 'rain' }[c.sky] || '';
+  return { sky, clarity: ['clear', 'stained', 'muddy'].includes(c.clarity) ? c.clarity : '', waterF: c.wtemp || null, wind: c.wind ?? null, source: 'Fish Bite Forecast for ' + (sp ? sp.name : 'this spot') };
+}
+async function openHatch() {
+  let ov = document.getElementById('hmov');
+  if (!ov) {
+    ov = document.createElement('div'); ov.id = 'hmov'; ov.className = 'hmov';
+    ov.innerHTML = `<div class="hmov-bar"><button class="hmov-back" data-hmclose="1">‹ Forecast</button><span class="hmov-t">Hatch Match <small>by Fly Bench</small></span></div><div class="hmov-body"><div id="hmroot"><p class="small muted" style="padding:20px">Loading Hatch Match…</p></div></div>`;
+    document.body.appendChild(ov);
+    ov.addEventListener('click', e => { if (e.target.closest('[data-hmclose]')) closeHatch(); });
+  }
+  ov.style.display = 'flex'; document.documentElement.classList.add('hmlock');
+  history.pushState({ hm: 1 }, '');
+  try { await hmLoadAssets(); } catch (e) { document.getElementById('hmroot').innerHTML = '<p class="small" style="padding:20px">Couldn’t load Hatch Match. Check your connection and try again.</p>'; return; }
+  const root = document.getElementById('hmroot');
+  const requireUser = () => { closeHatch(); state.tab = 'settings'; render(); window.scrollTo(0, 0); toast('Sign in (same account as Fly Bench) to use photo ID'); };
+  if (window.TTBilling && !TTBilling._init) { TTBilling._init = true; TTBilling.init({ sb: Cloud.sb, user: Cloud.user, requireUser, toast }); }
+  if (!HMX.inst) {
+    const { mountHatchMatch } = await import(HM_APP + '/hatchmatch/hatchmatch.js');
+    const sp = spot(), still = sp.water === 'greatlakes' || (typeof fwKindOf === 'function' && ['lake', 'pond', 'reservoir'].includes(fwKindOf(sp)));
+    HMX.inst = mountHatchMatch(root, { sb: Cloud.sb, user: Cloud.user, embedded: true, toast, requireUser, billing: window.TTBilling, cond: hmCond(),
+      region: sp.lat != null && window.HM ? HM.regionFromLatLng(sp.lat, sp.lng) : undefined, water: still ? 'still' : undefined,
+      openFly: id => { const known = (FLYDATA.rows || []).some(r => r.flies && String(r.flies.id) === String(id)); if (known) openFly(id); else window.open(HM_APP + '/#fly=' + id, '_blank', 'noopener'); } });
+    HMX.uid = Cloud.user && Cloud.user.id;
+  } else {
+    const uid = Cloud.user && Cloud.user.id;
+    if (uid !== HMX.uid) { HMX.uid = uid; HMX.inst.setUser(Cloud.user); if (window.TTBilling) TTBilling.setUser(Cloud.user); }
+    HMX.inst.attach(root);
+  }
+}
+function closeHatch(fromPop) {
+  const ov = document.getElementById('hmov'); if (!ov || ov.style.display === 'none') return;
+  ov.style.display = 'none'; document.documentElement.classList.remove('hmlock');
+  if (!fromPop && history.state && history.state.hm) history.back();
+}
+window.addEventListener('popstate', () => closeHatch(true));
+document.addEventListener('click', e => { const t = e.target.closest('[data-hatch]'); if (t) { e.preventDefault(); openHatch(); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !document.querySelector('.hm-pay')) closeHatch(); });
+if (location.hash === '#hatch') setTimeout(() => { history.replaceState(null, '', location.pathname + location.search); openHatch(); }, 600);
 
 /* First-time tips: a short step-by-step walkthrough that dims the screen, highlights one thing at a time and points at it.
    Tour.run(id, steps, {force})  steps: [{ el: "css selector" | Element | null, title, text, place: "auto"|"above"|"below" }]
