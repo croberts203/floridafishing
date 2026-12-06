@@ -71,7 +71,16 @@ const Art = (() => {
   const bez = (p0, p1, p2, p3, n = 16) => Array.from({ length: n + 1 }, (_, i) => { const t = i / n, u = 1 - t; return [u * u * u * p0[0] + 3 * u * u * t * p1[0] + 3 * u * t * t * p2[0] + t * t * t * p3[0], u * u * u * p0[1] + 3 * u * u * t * p1[1] + 3 * u * t * t * p2[1] + t * t * t * p3[1]]; });
   const interp = (pts, x) => { for (let i = 1; i < pts.length; i++) { const [x0, y0] = pts[i - 1], [x1, y1] = pts[i]; if ((x0 - x) * (x1 - x) <= 0 && x0 !== x1) return y0 + (y1 - y0) * (x - x0) / (x1 - x0); } return pts[x < pts[0][0] ? 0 : pts.length - 1][1]; };
 
+  // Realistic photos (shared with Fly Bench), served from /img/fish/. Drawn fish stay as the fallback.
+  const PHOTO = { bass: 'largemouth-bass', bream: 'bluegill', redear: 'redear-sunfish', crappie: 'black-crappie', catfish: 'channel-catfish', shad: 'american-shad',
+    trout: 'spotted-seatrout', flounder: 'flounder', redfish: 'redfish', blackdrum: 'black-drum', sheepshead: 'sheepshead', pompano: 'florida-pompano', whiting: 'whiting',
+    bluefish: 'bluefish', cobia: 'cobia', tarpon: 'tarpon', spanish: 'spanish-mackerel', jack: 'jack-crevalle', smallmouth: 'smallmouth-bass', pike: 'northern-pike',
+    rainbow: 'rainbow-trout', brown: 'brown-trout', brook: 'brook-trout', striperfw: 'striped-bass', striper: 'striped-bass', carp: 'common-carp',
+    snook: 'snook', bonefish: 'bonefish', permit: 'permit' };
+  const photo = (id) => PHOTO[id] ? '/img/fish/' + PHOTO[id] : null;
   function fish(id, opts = {}) {
+    const ph = !opts.raw && photo(id);
+    if (ph) { const w = opts.w || 120, h = Math.round(w * .56); return `<img class="fish fphoto${opts.cls ? ' ' + opts.cls : ''}" src="${ph}${w > 140 ? '' : '-sm'}.webp" width="${w}" height="${h}" alt="${esc((SPMAP[id] || {}).name || '')}" loading="lazy" decoding="async">`; }
     const p = { ...BASE, ...(S[id] || {}) };
     if (p.flat) return flat(id, p, opts);
     const u = ++uid, { N, P, top, bot, ped, my } = p, ny = 50 + my, L = P - N;
@@ -246,6 +255,7 @@ const Art = (() => {
     }
     const bubbles = Array.from({ length: 8 }, () => `<circle cx="${F(r() * W)}" cy="${F(30 + r() * 90)}" r="${F(1 + r() * 2.2)}" fill="none" stroke="#fff" stroke-opacity=".35"/>`).join('');
     const sun = opts.night ? `<circle cx="340" cy="-4" r="22" fill="#e8ecf0" opacity=".25"/>` : '';
+    if (photo(id) && !opts.drawn) return `<img class="scene fphoto" src="${photo(id)}.webp" alt="${esc((SPMAP[id] || {}).name || '')}" decoding="async">`;
     const f = fish(id, { raw: 1 });
     const flat_ = (S[id] || {}).flat, fs = flat_ ? 1.05 : 1.25, fy = flat_ ? 70 : 60;
     return `<svg class="scene" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice" role="img" aria-label="${esc((SPMAP[id] || {}).name || '')}">
@@ -261,5 +271,5 @@ const Art = (() => {
   // small logo for the header
   const logo = `<svg class="logo" viewBox="0 0 40 40" width="34" height="34" aria-hidden="true"><circle cx="20" cy="20" r="19" fill="#123247" stroke="#3fd0b5" stroke-width="1.5"/><path d="M5,26q4,-3 8,0t8,0t8,0t7,0" stroke="#3b8fd9" stroke-width="2" fill="none"/><path d="M9,17c4,-6 12,-7 17,-2l5,-4v12l-5,-4c-5,5 -13,4 -17,-2z" fill="#3fd0b5"/><circle cx="13.5" cy="16.5" r="1.3" fill="#06221c"/><circle cx="30" cy="8" r="2.6" fill="#f2b84b"/></svg>`;
 
-  return { fish, scene, logo, has: (id) => !!S[id] };
+  return { fish, scene, logo, photo, has: (id) => !!S[id] || !!PHOTO[id] };
 })();
