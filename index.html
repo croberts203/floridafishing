@@ -1163,7 +1163,11 @@ const Art = (() => {
     trout: 'spotted-seatrout', flounder: 'flounder', redfish: 'redfish', blackdrum: 'black-drum', sheepshead: 'sheepshead', pompano: 'florida-pompano', whiting: 'whiting',
     bluefish: 'bluefish', cobia: 'cobia', tarpon: 'tarpon', spanish: 'spanish-mackerel', jack: 'jack-crevalle', smallmouth: 'smallmouth-bass', pike: 'northern-pike',
     rainbow: 'rainbow-trout', brown: 'brown-trout', brook: 'brook-trout', striperfw: 'striped-bass', striper: 'striped-bass', carp: 'common-carp',
-    snook: 'snook', bonefish: 'bonefish', permit: 'permit' };
+    snook: 'snook', bonefish: 'bonefish', permit: 'permit',
+    seabass: 'black-sea-bass', king: 'king-mackerel', mahi: 'mahi-mahi', tripletail: 'tripletail', reef: 'red-snapper', mangrove: 'mangrove-snapper',
+    walleye: 'walleye', perch: 'yellow-perch', musky: 'muskellunge', laketrout: 'lake-trout', salmongl: 'chinook-salmon', salmonpac: 'chinook-salmon',
+    whitebass: 'white-bass', fluke: 'summer-flounder', tautog: 'tautog', albie: 'false-albacore', weakfish: 'weakfish', scup: 'scup', calico: 'calico-bass',
+    yellowtail: 'yellowtail', calhalibut: 'california-halibut', surfperch: 'surfperch', rockfish: 'rockfish', lingcod: 'lingcod', pachalibut: 'pacific-halibut', ulua: 'giant-trevally' };
   const photo = (id) => PHOTO[id] ? '/img/fish/' + PHOTO[id] : null;
   function fish(id, opts = {}) {
     const ph = !opts.raw && photo(id);
