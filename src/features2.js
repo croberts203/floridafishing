@@ -33,7 +33,13 @@ function runForecastCheck() {
   CHECK.key = key; CHECK.res = res; return res;
 }
 function viewForecastCheck() {
-  if (!state.checkOpen) return `<div class="card"><div class="hrow"><h2 style="flex:1;margin:0">How’s the forecast doing?</h2><button class="btn sm" data-runcheck="1">Check</button></div><div class="small muted" style="margin-top:4px">Compares the bite score at the moment of each catch you logged with the rest of that day and nearby days.</div></div>`;
+  if (!state.checkOpen) {
+    // headline without opening: only when it's already computed or cheap (cached by the catch list)
+    let head = '';
+    try { const q = CHECK.res && CHECK.res.n >= 5 ? CHECK.res : (state.catches.length >= 5 && state.catches.length <= 120 ? runForecastCheck() : null);
+      if (q && q.n >= 5) { const k = Math.round(q.hourTop * q.n); head = `<div class="fc-verdict ${q.hourTop >= .5 ? 'good' : q.hourTop >= .4 ? 'ok' : 'poor'}" style="margin-top:6px">The forecast called <b>${k} of your ${q.n}</b> logged catches — they came in the day’s best hours.</div>`; } } catch (e) { head = ''; }
+    return `<div class="card"><div class="hrow"><h2 style="flex:1;margin:0">How’s the forecast doing?</h2><button class="btn sm" data-runcheck="1">${head ? 'Details' : 'Check'}</button></div>${head || '<div class="small muted" style="margin-top:4px">Compares the bite score at the moment of each catch you logged with the rest of that day and nearby days.</div>'}</div>`;
+  }
   const r = runForecastCheck();
   if (r.n < 5) return `<div class="card"><h2>How’s the forecast doing?</h2><div class="small">Log at least 5 catches with a time and spot to check the forecast against them — you have ${r.n}.</div></div>`;
   const pct = x => Math.round(x * 100) + '%';

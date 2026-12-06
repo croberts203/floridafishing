@@ -40,6 +40,7 @@ function viewWeek() {
 var FLY_APP = 'https://app.flytyingrecipes.org';
 // forecast species -> Fly Tying Recipes species ids
 var FLY_MAP = { redfish: [1], trout: [2], flounder: [3], fluke: [3], blackdrum: [4], sheepshead: [5], pompano: [6], whiting: [7], snook: [8], tarpon: [9], cobia: [10], jack: [11], spanish: [13], bluefish: [14], bass: [15], bream: [16, 18], redear: [17], crappie: [19], catfish: [20], rainbow: [21], brown: [22], brook: [23], pike: [25], smallmouth: [26], carp: [27], shad: [28], striper: [29], striperfw: [29], bonefish: [30], permit: [31] };
+var FLY_SLUG = { redfish: 'redfish', trout: 'spotted-seatrout', flounder: 'flounder', fluke: 'flounder', blackdrum: 'black-drum', sheepshead: 'sheepshead', pompano: 'florida-pompano', whiting: 'whiting', snook: 'snook', tarpon: 'tarpon', cobia: 'cobia', jack: 'jack-crevalle', spanish: 'spanish-mackerel', bluefish: 'bluefish', bass: 'largemouth-bass', bream: 'bluegill', redear: 'redear-sunfish', crappie: 'black-crappie', catfish: 'channel-catfish', rainbow: 'rainbow-trout', brown: 'brown-trout', brook: 'brook-trout', pike: 'northern-pike', smallmouth: 'smallmouth-bass', carp: 'common-carp', shad: 'american-shad', striper: 'striped-bass', striperfw: 'striped-bass', bonefish: 'bonefish', permit: 'permit' };
 var FLYDATA = { st: 'idle', rows: null, inv: null, uid: undefined };
 function loadFlies() {
   const uid = Cloud.user ? Cloud.user.id : null;
@@ -57,7 +58,8 @@ function fliesFor(spId) {
   const ids = FLY_MAP[spId]; if (!ids || !FLYDATA.rows) return [];
   const uid = FLYDATA.uid, m = new Map();
   FLYDATA.rows.forEach(r => { if (ids.includes(r.species_id) && r.flies) m.set(r.flies.id, r.flies); });
-  return [...m.values()].sort((a, b) => (b.author_id === uid) - (a.author_id === uid) || a.name.localeCompare(b.name));
+  // yours first, then the classics (starter recipes), then ones with a tying video, then A–Z
+  return [...m.values()].sort((a, b) => (b.author_id === uid) - (a.author_id === uid) || (!!b.is_starter - !!a.is_starter) || (!!b.youtube_url - !!a.youtube_url) || a.name.localeCompare(b.name));
 }
 function flyNeeds(f) { // null = no inventory to check against
   const inv = FLYDATA.inv; if (!inv || !inv.length) return null;
@@ -72,11 +74,11 @@ function flyBench(spId, compact) {
   if (FLYDATA.st !== 'ok') return compact ? '' : head + `<div class="small muted">${FLYDATA.st === 'error' ? 'Couldn’t load recipes right now.' : 'Loading recipes…'}</div>`;
   const fl = fliesFor(spId);
   if (!fl.length) return compact ? '' : head + '<div class="small muted">No recipes for this species yet.</div>';
-  if (compact) return `<div class="flyrow"><span class="small muted">Tie on</span>${fl.slice(0, 4).map(f => `<button class="chip" data-flyopen="${f.id}">${esc(f.name)}${flyMark(f)}</button>`).join('')}</div>`;
+  if (compact) return `<div class="flyrow"><span class="small muted">${state.fly ? 'Tie on' : 'Flies for this bite'}</span>${fl.slice(0, 4).map(f => `<button class="chip" data-flyopen="${f.id}">${f.youtube_url ? '▶ ' : ''}${esc(f.name)}${flyMark(f)}</button>`).join('')}<a class="chip" href="${FLY_APP}/#fish=${encodeURIComponent(FLY_SLUG[spId] || spId)}" target="_blank" rel="noopener">All ${fl.length} in Fly Bench ›</a></div>`;
   const note = !Cloud.user ? 'Sign in with your Fly Tying Recipes account to see your own recipes and what you can tie from your stock.'
     : !(FLYDATA.inv && FLYDATA.inv.length) ? 'Add your materials in Fly Tying Recipes to see which of these you can tie right now.' : '✓ = you have every listed material; “need” = items missing from your inventory.';
   return head + fl.map(f => `<div class="flyitem" data-flyopen="${f.id}"><b>${esc(f.name)}</b>${f.author_id && f.author_id === FLYDATA.uid ? ' <span class="tag">yours</span>' : ''}${flyMark(f)}<div class="small muted">${esc([f.fly_type, f.hook_sizes && 'hook ' + f.hook_sizes, f.difficulty].filter(Boolean).join(' · '))}</div></div>`).join('') +
-    `<div class="note">${note} <a href="${FLY_APP}/#fish=${encodeURIComponent(spId)}" target="_blank" rel="noopener">See every fly for this fish in Fly Bench</a></div>`;
+    `<div class="note">${note} <a href="${FLY_APP}/#fish=${encodeURIComponent(FLY_SLUG[spId] || spId)}" target="_blank" rel="noopener">See every fly for this fish in Fly Bench</a></div>`;
 }
 function openFly(id) {
   const f = (FLYDATA.rows || []).map(r => r.flies).find(x => x && String(x.id) === String(id)); if (!f) return;
@@ -149,7 +151,7 @@ function openAlertForm(pre = {}) {
    <label>Spot</label><select id="alSpot">${list.map(s => `<option value="${esc(s.id)}"${s.id === sp.id ? ' selected' : ''}>${esc(s.name)}</option>`).join('')}</select>
    <label>Species</label><select id="alSp"><option value="auto">Any species (best bet)</option>${pool.map(s => `<option value="${s.id}"${s.id === spc ? ' selected' : ''}>${esc(s.name)}</option>`).join('')}</select>
    <div class="row"><div><label>Alert when the score reaches</label><select id="alMin">${[50, 60, 70, 80].map(v => `<option value="${v}"${v === (pre.min || 70) ? ' selected' : ''}>${v}+ (${Engine.rating(v)[0].toLowerCase()})</option>`).join('')}</select></div>
-   <div><label>Days</label><select id="alDays"><option value="any">Any day</option><option value="weekend"${pre.days === 'weekend' ? ' selected' : ''}>Weekends only</option></select></div></div>
+   <div><label>Days</label><select id="alDays"><option value="any">Any day</option><option value="weekend"${pre.days === 'weekend' ? ' selected' : ''}>Weekends only</option><option value="daily"${pre.days === 'daily' ? ' selected' : ''}>Every morning — today's best bite</option></select></div></div>
    ${sp.water !== 'fresh' ? `<label class="chk"><input type="checkbox" id="alSca" checked> Also tell me about small craft advisories, gale and storm warnings here</label>` : ''}
    ${state.fly ? `<label class="chk"><input type="checkbox" id="alFly" checked> Score for fly fishing</label>` : ''}
    <div class="note">Checked about 5:40 AM, 11:40 AM and 5:40 PM Eastern. You’ll get at most one bite alert a day per alert — the best of the next 3 days.</div>
@@ -173,7 +175,7 @@ function alertsCard() {
     : ALERT.push ? `<div class="small" style="margin-top:6px">✅ Notifications are on for this device. <a href="#" data-pushtest="1">Send a test</a></div>`
     : `<button class="btn" data-pushon="1" style="margin-top:10px">Turn on notifications on this device</button>${isIOS && !isStandalone() ? '<div class="small muted" style="margin-top:4px">On iPhone, add the app to your Home Screen first.</div>' : ''}`;
   return `<div class="card"><div class="hrow"><h2 style="flex:1;margin:0">🔔 Bite alerts</h2><button class="btn sm" data-aladd="1">+ Alert</button></div>${dev}
-   ${rules == null ? '<div class="small muted" style="margin-top:8px">Loading…</div>' : rules.length ? rules.map(r => `<div class="spotrow"><div class="hrow">${r.species !== 'auto' && Art.has(r.species) ? Art.fish(r.species, { w: 54, cls: 'thumb' }) : ''}<div style="flex:1;min-width:0"><b>${esc(r.spot.name)}</b><div class="small muted">${esc(r.species === 'auto' ? 'Any species' : (SPMAP[r.species] || {}).name || r.species)} · ${r.min_score}+ · ${r.days === 'weekend' ? 'weekends' : 'any day'}${r.sca ? ' · advisories' : ''}${r.fly ? ' · fly' : ''}</div></div>
+   ${rules == null ? '<div class="small muted" style="margin-top:8px">Loading…</div>' : rules.length ? rules.map(r => `<div class="spotrow"><div class="hrow">${r.species !== 'auto' && Art.has(r.species) ? Art.fish(r.species, { w: 54, cls: 'thumb' }) : ''}<div style="flex:1;min-width:0"><b>${esc(r.spot.name)}</b><div class="small muted">${esc(r.species === 'auto' ? 'Any species' : (SPMAP[r.species] || {}).name || r.species)} · ${r.days === 'daily' ? 'morning summary' : r.min_score + '+ · ' + (r.days === 'weekend' ? 'weekends' : 'any day')}${r.sca ? ' · advisories' : ''}${r.fly ? ' · fly' : ''}</div></div>
      <label class="sw"><input type="checkbox" data-alon="${r.id}"${r.enabled ? ' checked' : ''}><span></span></label><button class="btn sm danger" data-aldel="${r.id}" style="margin-left:6px">✕</button></div></div>`).join('')
     : '<div class="small muted" style="margin-top:8px">No alerts yet. Tap + Alert, or 🔔 on the forecast.</div>'}</div>`;
 }

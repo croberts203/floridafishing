@@ -1997,9 +1997,10 @@ function viewForecast() {
   if (c.pressure === 'pf') alerts.push(`<b>Post-front:</b> bluebird skies after a front usually slow the bite. Fish slower, deeper, and target the warmest part of the day.`);
   html += alerts.map(x => `<div class="alert">${x}</div>`).join('');
   // hero
-  html += `<div class="card"><div class="banner">${Art.scene(r.sp.id, sp.water, { night: false })}<div class="cap">${esc(WATER_LABEL[sp.water] || '')}</div></div><div class="hrow"><div style="flex:1"><div class="muted small">${fmtD(state.day0)} · ${esc(sp.name)}</div><h2 style="margin:2px 0 0">${esc(r.sp.name)}${state.fly ? ' on fly' : ''}</h2></div>${WEB && featOn('alerts') ? '<button class="bell" data-albell="1" title="Set a bite alert" aria-label="Set a bite alert">🔔</button>' : ''}${badge(r.day)}</div>
+  if (WEB) window.SHARE_BITE = { id: r.sp.id, fish: r.sp.name + (state.fly ? ' on fly' : ''), spot: sp.name, day: state.day0, start: r.bestStart, end: r.bestEnd, score: Math.round(r.day), rt: Engine.rating(r.day)[0] };
+  html += `<div class="card"><div class="banner">${Art.scene(r.sp.id, sp.water, { night: false })}<div class="cap">${esc(WATER_LABEL[sp.water] || '')}</div></div><div class="hrow"><div style="flex:1"><div class="muted small">${fmtD(state.day0)} · ${esc(sp.name)}</div><h2 style="margin:2px 0 0">${esc(r.sp.name)}${state.fly ? ' on fly' : ''}</h2></div>${WEB ? '<button class="bell" data-share="1" title="Share this forecast" aria-label="Share this forecast">📤</button>' : ''}${WEB && featOn('alerts') ? '<button class="bell" data-albell="1" title="Set a bite alert" aria-label="Set a bite alert">🔔</button>' : ''}${badge(r.day)}</div>
   <div class="small muted" style="margin-top:4px">${rt} · season ${Math.round(r.season * 10)}/10 · water ~${Math.round(r.wt)}°F${r.pat ? ` · tuned by your ${r.pat.n} logged catches` : ''}</div>
-  ${WEB && state.fly && featOn('flybench') ? flyBench(r.sp.id, true) : ''}
+  ${WEB && featOn('flybench') ? flyBench(r.sp.id, true) : ''}
   ${WEB && typeof hatchCard === 'function' ? hatchCard(sp) : ''}
   ${WEB && (c.flowTxt || c.windTxt) ? `<div class="small" style="margin-top:6px">${c.flowTxt ? '🌊 ' + esc(c.flowTxt) + '<br>' : ''}${c.windTxt ? '💨 ' + esc(c.windTxt) : ''}</div>` : ''}
   ${wins.map(w => `<div class="win"><b>${fmtT(w.a)} – ${fmtT(w.b)}</b> ${badge(w.peak)}<div class="small muted">${esc(w.why.join(' · ') || 'best overlap of factors')}</div></div>`).join('')}
@@ -2580,6 +2581,7 @@ function viewWeek() {
 var FLY_APP = 'https://app.flytyingrecipes.org';
 // forecast species -> Fly Tying Recipes species ids
 var FLY_MAP = { redfish: [1], trout: [2], flounder: [3], fluke: [3], blackdrum: [4], sheepshead: [5], pompano: [6], whiting: [7], snook: [8], tarpon: [9], cobia: [10], jack: [11], spanish: [13], bluefish: [14], bass: [15], bream: [16, 18], redear: [17], crappie: [19], catfish: [20], rainbow: [21], brown: [22], brook: [23], pike: [25], smallmouth: [26], carp: [27], shad: [28], striper: [29], striperfw: [29], bonefish: [30], permit: [31] };
+var FLY_SLUG = { redfish: 'redfish', trout: 'spotted-seatrout', flounder: 'flounder', fluke: 'flounder', blackdrum: 'black-drum', sheepshead: 'sheepshead', pompano: 'florida-pompano', whiting: 'whiting', snook: 'snook', tarpon: 'tarpon', cobia: 'cobia', jack: 'jack-crevalle', spanish: 'spanish-mackerel', bluefish: 'bluefish', bass: 'largemouth-bass', bream: 'bluegill', redear: 'redear-sunfish', crappie: 'black-crappie', catfish: 'channel-catfish', rainbow: 'rainbow-trout', brown: 'brown-trout', brook: 'brook-trout', pike: 'northern-pike', smallmouth: 'smallmouth-bass', carp: 'common-carp', shad: 'american-shad', striper: 'striped-bass', striperfw: 'striped-bass', bonefish: 'bonefish', permit: 'permit' };
 var FLYDATA = { st: 'idle', rows: null, inv: null, uid: undefined };
 function loadFlies() {
   const uid = Cloud.user ? Cloud.user.id : null;
@@ -2597,7 +2599,8 @@ function fliesFor(spId) {
   const ids = FLY_MAP[spId]; if (!ids || !FLYDATA.rows) return [];
   const uid = FLYDATA.uid, m = new Map();
   FLYDATA.rows.forEach(r => { if (ids.includes(r.species_id) && r.flies) m.set(r.flies.id, r.flies); });
-  return [...m.values()].sort((a, b) => (b.author_id === uid) - (a.author_id === uid) || a.name.localeCompare(b.name));
+  // yours first, then the classics (starter recipes), then ones with a tying video, then A–Z
+  return [...m.values()].sort((a, b) => (b.author_id === uid) - (a.author_id === uid) || (!!b.is_starter - !!a.is_starter) || (!!b.youtube_url - !!a.youtube_url) || a.name.localeCompare(b.name));
 }
 function flyNeeds(f) { // null = no inventory to check against
   const inv = FLYDATA.inv; if (!inv || !inv.length) return null;
@@ -2612,11 +2615,11 @@ function flyBench(spId, compact) {
   if (FLYDATA.st !== 'ok') return compact ? '' : head + `<div class="small muted">${FLYDATA.st === 'error' ? 'Couldn’t load recipes right now.' : 'Loading recipes…'}</div>`;
   const fl = fliesFor(spId);
   if (!fl.length) return compact ? '' : head + '<div class="small muted">No recipes for this species yet.</div>';
-  if (compact) return `<div class="flyrow"><span class="small muted">Tie on</span>${fl.slice(0, 4).map(f => `<button class="chip" data-flyopen="${f.id}">${esc(f.name)}${flyMark(f)}</button>`).join('')}</div>`;
+  if (compact) return `<div class="flyrow"><span class="small muted">${state.fly ? 'Tie on' : 'Flies for this bite'}</span>${fl.slice(0, 4).map(f => `<button class="chip" data-flyopen="${f.id}">${f.youtube_url ? '▶ ' : ''}${esc(f.name)}${flyMark(f)}</button>`).join('')}<a class="chip" href="${FLY_APP}/#fish=${encodeURIComponent(FLY_SLUG[spId] || spId)}" target="_blank" rel="noopener">All ${fl.length} in Fly Bench ›</a></div>`;
   const note = !Cloud.user ? 'Sign in with your Fly Tying Recipes account to see your own recipes and what you can tie from your stock.'
     : !(FLYDATA.inv && FLYDATA.inv.length) ? 'Add your materials in Fly Tying Recipes to see which of these you can tie right now.' : '✓ = you have every listed material; “need” = items missing from your inventory.';
   return head + fl.map(f => `<div class="flyitem" data-flyopen="${f.id}"><b>${esc(f.name)}</b>${f.author_id && f.author_id === FLYDATA.uid ? ' <span class="tag">yours</span>' : ''}${flyMark(f)}<div class="small muted">${esc([f.fly_type, f.hook_sizes && 'hook ' + f.hook_sizes, f.difficulty].filter(Boolean).join(' · '))}</div></div>`).join('') +
-    `<div class="note">${note} <a href="${FLY_APP}/#fish=${encodeURIComponent(spId)}" target="_blank" rel="noopener">See every fly for this fish in Fly Bench</a></div>`;
+    `<div class="note">${note} <a href="${FLY_APP}/#fish=${encodeURIComponent(FLY_SLUG[spId] || spId)}" target="_blank" rel="noopener">See every fly for this fish in Fly Bench</a></div>`;
 }
 function openFly(id) {
   const f = (FLYDATA.rows || []).map(r => r.flies).find(x => x && String(x.id) === String(id)); if (!f) return;
@@ -2689,7 +2692,7 @@ function openAlertForm(pre = {}) {
    <label>Spot</label><select id="alSpot">${list.map(s => `<option value="${esc(s.id)}"${s.id === sp.id ? ' selected' : ''}>${esc(s.name)}</option>`).join('')}</select>
    <label>Species</label><select id="alSp"><option value="auto">Any species (best bet)</option>${pool.map(s => `<option value="${s.id}"${s.id === spc ? ' selected' : ''}>${esc(s.name)}</option>`).join('')}</select>
    <div class="row"><div><label>Alert when the score reaches</label><select id="alMin">${[50, 60, 70, 80].map(v => `<option value="${v}"${v === (pre.min || 70) ? ' selected' : ''}>${v}+ (${Engine.rating(v)[0].toLowerCase()})</option>`).join('')}</select></div>
-   <div><label>Days</label><select id="alDays"><option value="any">Any day</option><option value="weekend"${pre.days === 'weekend' ? ' selected' : ''}>Weekends only</option></select></div></div>
+   <div><label>Days</label><select id="alDays"><option value="any">Any day</option><option value="weekend"${pre.days === 'weekend' ? ' selected' : ''}>Weekends only</option><option value="daily"${pre.days === 'daily' ? ' selected' : ''}>Every morning — today's best bite</option></select></div></div>
    ${sp.water !== 'fresh' ? `<label class="chk"><input type="checkbox" id="alSca" checked> Also tell me about small craft advisories, gale and storm warnings here</label>` : ''}
    ${state.fly ? `<label class="chk"><input type="checkbox" id="alFly" checked> Score for fly fishing</label>` : ''}
    <div class="note">Checked about 5:40 AM, 11:40 AM and 5:40 PM Eastern. You’ll get at most one bite alert a day per alert — the best of the next 3 days.</div>
@@ -2713,7 +2716,7 @@ function alertsCard() {
     : ALERT.push ? `<div class="small" style="margin-top:6px">✅ Notifications are on for this device. <a href="#" data-pushtest="1">Send a test</a></div>`
     : `<button class="btn" data-pushon="1" style="margin-top:10px">Turn on notifications on this device</button>${isIOS && !isStandalone() ? '<div class="small muted" style="margin-top:4px">On iPhone, add the app to your Home Screen first.</div>' : ''}`;
   return `<div class="card"><div class="hrow"><h2 style="flex:1;margin:0">🔔 Bite alerts</h2><button class="btn sm" data-aladd="1">+ Alert</button></div>${dev}
-   ${rules == null ? '<div class="small muted" style="margin-top:8px">Loading…</div>' : rules.length ? rules.map(r => `<div class="spotrow"><div class="hrow">${r.species !== 'auto' && Art.has(r.species) ? Art.fish(r.species, { w: 54, cls: 'thumb' }) : ''}<div style="flex:1;min-width:0"><b>${esc(r.spot.name)}</b><div class="small muted">${esc(r.species === 'auto' ? 'Any species' : (SPMAP[r.species] || {}).name || r.species)} · ${r.min_score}+ · ${r.days === 'weekend' ? 'weekends' : 'any day'}${r.sca ? ' · advisories' : ''}${r.fly ? ' · fly' : ''}</div></div>
+   ${rules == null ? '<div class="small muted" style="margin-top:8px">Loading…</div>' : rules.length ? rules.map(r => `<div class="spotrow"><div class="hrow">${r.species !== 'auto' && Art.has(r.species) ? Art.fish(r.species, { w: 54, cls: 'thumb' }) : ''}<div style="flex:1;min-width:0"><b>${esc(r.spot.name)}</b><div class="small muted">${esc(r.species === 'auto' ? 'Any species' : (SPMAP[r.species] || {}).name || r.species)} · ${r.days === 'daily' ? 'morning summary' : r.min_score + '+ · ' + (r.days === 'weekend' ? 'weekends' : 'any day')}${r.sca ? ' · advisories' : ''}${r.fly ? ' · fly' : ''}</div></div>
      <label class="sw"><input type="checkbox" data-alon="${r.id}"${r.enabled ? ' checked' : ''}><span></span></label><button class="btn sm danger" data-aldel="${r.id}" style="margin-left:6px">✕</button></div></div>`).join('')
     : '<div class="small muted" style="margin-top:8px">No alerts yet. Tap + Alert, or 🔔 on the forecast.</div>'}</div>`;
 }
@@ -2771,7 +2774,13 @@ function runForecastCheck() {
   CHECK.key = key; CHECK.res = res; return res;
 }
 function viewForecastCheck() {
-  if (!state.checkOpen) return `<div class="card"><div class="hrow"><h2 style="flex:1;margin:0">How’s the forecast doing?</h2><button class="btn sm" data-runcheck="1">Check</button></div><div class="small muted" style="margin-top:4px">Compares the bite score at the moment of each catch you logged with the rest of that day and nearby days.</div></div>`;
+  if (!state.checkOpen) {
+    // headline without opening: only when it's already computed or cheap (cached by the catch list)
+    let head = '';
+    try { const q = CHECK.res && CHECK.res.n >= 5 ? CHECK.res : (state.catches.length >= 5 && state.catches.length <= 120 ? runForecastCheck() : null);
+      if (q && q.n >= 5) { const k = Math.round(q.hourTop * q.n); head = `<div class="fc-verdict ${q.hourTop >= .5 ? 'good' : q.hourTop >= .4 ? 'ok' : 'poor'}" style="margin-top:6px">The forecast called <b>${k} of your ${q.n}</b> logged catches — they came in the day’s best hours.</div>`; } } catch (e) { head = ''; }
+    return `<div class="card"><div class="hrow"><h2 style="flex:1;margin:0">How’s the forecast doing?</h2><button class="btn sm" data-runcheck="1">${head ? 'Details' : 'Check'}</button></div>${head || '<div class="small muted" style="margin-top:4px">Compares the bite score at the moment of each catch you logged with the rest of that day and nearby days.</div>'}</div>`;
+  }
   const r = runForecastCheck();
   if (r.n < 5) return `<div class="card"><h2>How’s the forecast doing?</h2><div class="small">Log at least 5 catches with a time and spot to check the forecast against them — you have ${r.n}.</div></div>`;
   const pct = x => Math.round(x * 100) + '%';
@@ -3788,6 +3797,49 @@ window.addEventListener('popstate', () => closeHatch(true));
 document.addEventListener('click', e => { const t = e.target.closest('[data-hatch]'); if (t) { e.preventDefault(); openHatch(); } });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !document.querySelector('.hm-pay')) closeHatch(); });
 if (location.hash === '#hatch') setTimeout(() => { history.replaceState(null, '', location.pathname + location.search); openHatch(); }, 600);
+
+// ---------- Share a forecast card: a 1080x1080 picture of the day's bite, for texting fishing buddies ----------
+async function shareBite() {
+  const d = window.SHARE_BITE; if (!d) return;
+  const W = 1080, H = 1080, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#0b1d2b'; g.fillRect(0, 0, W, H);
+  const src = Art.photo && Art.photo(d.id);
+  if (src) {
+    try {
+      const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src + '.webp'; });
+      const ph = 610, sc = Math.max(W / img.width, ph / img.height), w = img.width * sc, h = img.height * sc;
+      g.drawImage(img, (W - w) / 2, (ph - h) / 2, w, h);
+      const gr = g.createLinearGradient(0, 380, 0, 620); gr.addColorStop(0, 'rgba(11,29,43,0)'); gr.addColorStop(1, 'rgba(11,29,43,1)');
+      g.fillStyle = gr; g.fillRect(0, 380, W, 240);
+    } catch (e) { /* draw without the photo */ }
+  }
+  const font = (w, s) => `${w} ${s}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
+  g.fillStyle = '#9fb6c6'; g.font = font(600, 34); g.fillText(fmtD(d.day) + ' · ' + d.spot, 64, 660);
+  g.fillStyle = '#ffffff'; let fs = 72; g.font = font(800, fs); while (g.measureText(d.fish).width > W - 360 && fs > 36) { fs -= 4; g.font = font(800, fs); } g.fillText(d.fish, 64, 745);
+  g.fillStyle = '#9fb6c6'; g.font = font(600, 32); g.fillText('Best bite', 64, 820);
+  g.fillStyle = '#ffffff'; g.font = font(700, 54); g.fillText(fmtT(d.start) + ' – ' + fmtT(d.end), 64, 882);
+  // score badge
+  const col = d.score >= 70 ? '#3fd0b5' : d.score >= 50 ? '#7bd88f' : d.score >= 30 ? '#f2b84b' : '#e07a5f';
+  g.fillStyle = col; g.beginPath(); g.arc(W - 170, 800, 106, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#06221c'; g.textAlign = 'center'; g.font = font(800, 96); g.fillText(String(d.score), W - 170, 832);
+  g.font = font(700, 26); g.fillText((d.rt || '').toUpperCase(), W - 170, 870); g.textAlign = 'left';
+  // footer
+  g.fillStyle = '#123247'; g.fillRect(0, H - 120, W, 120);
+  g.fillStyle = '#3fd0b5'; g.font = font(800, 40); g.fillText('Fish Bite Forecast', 64, H - 50);
+  g.fillStyle = '#cfe0ea'; g.font = font(600, 32); g.textAlign = 'right'; g.fillText('fishforecast.net', W - 64, H - 52); g.textAlign = 'left';
+  const blob = await new Promise(ok => cv.toBlob(ok, 'image/png'));
+  const name = 'bite-forecast-' + String(d.fish).toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.png';
+  const file = new File([blob], name, { type: 'image/png' });
+  const text = `${d.fish} at ${d.spot}, ${fmtD(d.day)}: best bite ${fmtT(d.start)}–${fmtT(d.end)} (${d.score}/100). fishforecast.net`;
+  try {
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], text }); return; }
+    if (navigator.share) { await navigator.share({ text, url: 'https://fishforecast.net' }); return; }
+  } catch (e) { if (e && e.name === 'AbortError') return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  toast('Forecast picture saved — send it to your fishing buddies');
+}
+document.addEventListener('click', e => { if (e.target.closest('[data-share]')) shareBite(); });
 
 /* First-time tips: a short step-by-step walkthrough that dims the screen, highlights one thing at a time and points at it.
    Tour.run(id, steps, {force})  steps: [{ el: "css selector" | Element | null, title, text, place: "auto"|"above"|"below" }]

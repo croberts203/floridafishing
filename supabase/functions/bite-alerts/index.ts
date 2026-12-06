@@ -130,6 +130,20 @@ async function runRule(rule: any) {
   const now = Date.now(), localNow = new Date(now + wx.off * 1000), hourNow = localNow.getUTCHours();
   const mid0 = Date.UTC(localNow.getUTCFullYear(), localNow.getUTCMonth(), localNow.getUTCDate()) - wx.off * 1000;
   const sent = { ...(rule.sent || {}) };
+  if (rule.days === "daily") {
+    // Morning summary: one push in the first run after 4 AM local (cron runs 3x a day) with today's best bite, whatever the score
+    const key = new Date(mid0 + wx.off * 1000 + 43200e3).toISOString().slice(0, 10), prev = new Date(mid0 + wx.off * 1000 - 43200e3).toISOString().slice(0, 10);
+    if (hourNow >= 4 && hourNow < 11 && !sent["daily:" + key]) {
+      const day = Engine.buildDay(mid0, spot, { lat: sp.lat, lng: sp.lng });
+      const river = sp.water === "fresh" && sp.fwKind === "river" ? await riverNow(sp.lat, sp.lng).catch(() => null) : null;
+      const c = cond(wx, sp.water, key, prev, mid0, { faces: sp.faces, fwKind: sp.fwKind, river });
+      const pool = rule.species && rule.species !== "auto" ? [SPMAP[rule.species]].filter(Boolean) : SPECIES.filter((s: any) => speciesFits(s, spot));
+      const res = pool.map((s: any) => Engine.scoreSpecies(day, s, c, { fly: !!rule.fly, region: regionOf(sp.lat, sp.lng, sp.water), usePatterns: rule.learn !== false, catches: mine })).sort((a: any, b: any) => b.day - a.day);
+      const best = res[0];
+      if (best) { const w = Engine.windows(best, day, 1)[0];
+        out.push({ kind: "daily", score: best.day, key: "daily:" + key, title: `☀️ Today at ${sp.name}: ${best.sp.name} ${Math.round(best.day)}`, body: `Best bite ${fmtT(w ? w.a : best.bestStart, wx.off)}–${fmtT(w ? w.b : best.bestEnd, wx.off)}${res[1] ? ` · also ${res[1].sp.name} ${Math.round(res[1].day)}` : ""}`, url: `./#forecast`, spot: sp.id, date: key }); }
+    }
+  } else
   for (let k = hourNow < 10 ? 0 : 1; k <= 3; k++) {
     const t0 = mid0 + k * 864e5, ld = new Date(t0 + wx.off * 1000 + 43200e3), dow = ld.getUTCDay();
     if (rule.days === "weekend" && dow !== 0 && dow !== 6) continue;
@@ -146,8 +160,8 @@ async function runRule(rule: any) {
     out.push({ kind: "bite", score: best.day, key: "bite:" + key, title: `🎣 ${best.sp.name} ${Math.round(best.day)} ${when} — ${sp.name}`, body: `Best ${fmtT(w ? w.a : best.bestStart, wx.off)}–${fmtT(w ? w.b : best.bestEnd, wx.off)}${w && w.why?.length ? " · " + w.why.slice(0, 2).join(" · ") : ""}${best.pat ? ` · tuned by your ${best.pat.n} catches` : ""}`, url: `./#forecast`, spot: sp.id, date: key });
   }
   // one bite alert at a time: the best upcoming day, and not within 20 hours of the last one
-  const bites = out.filter(x => x.kind === "bite").sort((a, b) => b.score - a.score);
-  out.length = 0;
+  const bites = out.filter(x => x.kind === "bite").sort((a, b) => b.score - a.score), daily = out.filter(x => x.kind === "daily");
+  out.length = 0; out.push(...daily);
   if (bites.length && !(sent.lastBite && now - sent.lastBite < 20 * 3600e3)) out.push(bites[0]);
   if (rule.sca && sp.water !== "fresh") {
     const al = (await marineAlerts(sp.lat, sp.lng)) || [];
