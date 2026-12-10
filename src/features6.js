@@ -15,6 +15,7 @@ var FEATURES = [
   { g: 'Forecast screen', k: 'hatchmatch', name: 'Hatch Match (freshwater)', help: 'Photograph the bugs in the water and get the flies to tie' },
   { g: 'More', k: 'alerts', name: 'Bite alerts', help: 'Notifications when your spot is about to fire' },
   { g: 'More', k: 'map', name: 'Map', help: 'Your spots, catches, hot spots and boat ramps' },
+  { g: 'More', k: 'hot', name: 'Hot spots', help: 'Bottom contours, structure, numbered hot spots with GPS and your waypoints' },
   { g: 'More', k: 'clean', name: 'Clean your catch', help: 'Fillet videos and gear for each fish' },
   { g: 'More', k: 'crew', name: 'Fishing crew', help: 'Share catches and plans with friends' },
   { g: 'More', k: 'trip', name: 'Trip reports', help: '' },
@@ -47,12 +48,13 @@ document.addEventListener('click', e => {
   if (t.dataset.featskip) { state.settings.featPrompted = true; Store.saveSettings(); return render(); }
   const boxes = [...document.querySelectorAll('[data-feat]')];
   if (t.dataset.featall) return boxes.forEach(b => b.checked = true);
-  if (t.dataset.featbasic) { const keep = ['bestbet', 'colors', 'tides', 'solunar', 'rules', 'map', 'tips']; return boxes.forEach(b => b.checked = keep.includes(b.dataset.feat)); }
+  if (t.dataset.featbasic) { const keep = ['bestbet', 'colors', 'tides', 'solunar', 'rules', 'map', 'hot', 'tips']; return boxes.forEach(b => b.checked = keep.includes(b.dataset.feat)); }
   if (t.dataset.featsave) {
     const f = {}; boxes.forEach(b => { if (!b.checked) f[b.dataset.feat] = false; });
     state.settings.features = f; Store.saveSettings();
     if (!featOn('map') && state.tab === 'map') state.tab = 'forecast';
     if (!featOn('clean') && state.tab === 'clean') state.tab = 'forecast';
+    if (!featOn('hot') && state.tab === 'hot') state.tab = 'forecast';
     $('#sheet').classList.remove('on'); toast('Saved'); render();
     if (window.Stats) Stats.track('features_set');
   }

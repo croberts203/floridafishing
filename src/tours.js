@@ -1,5 +1,11 @@
 // ===== First-time tips for each screen and feature (fishforecast.net). Each runs once; Settings → "Show tips again". =====
 var TOURS = {
+  hot: () => [
+    { el: '.hsseg', title: 'How are you fishing?', text: 'Pick shore, surf, pier or boat, and ocean, lake or river. Hot spots are ranked for the way you fish.' },
+    { el: '#hsmap', title: 'Read the bottom', text: 'Brown lines are depth contours in feet, blue shading gets darker with depth, and NOAA chart soundings show when you zoom in. Tap anywhere for the depth there.' },
+    { el: '[data-hsfind]', title: 'Find hot spots', text: 'Finds ledges, humps, holes, wrecks, reefs, jetties and piers in view and numbers them best first, with GPS like a Top Spot map.' },
+    { el: '[data-hsgpx], #hsGpxIn', title: 'Take them on the boat', text: 'Save spots as waypoints and export a GPX file for your chartplotter.' },
+  ],
   forecast: () => [
     { el: null, title: 'Welcome to Fish Bite Forecast', text: 'A quick 30-second tour of the forecast. Tap <b>Next</b>, or <b>Skip tips</b> anytime. Tips come back from Settings.' },
     { el: '#spotSel', title: 'Pick your spot', text: 'Choose where you’re fishing. Your saved spots are at the top.' },
@@ -48,6 +54,7 @@ function toursAfterRender() {
   if (!WEB || !window.Tour || !featOn('tips') || Tour.active() || document.querySelector('#sheet.on')) return;
   if (state.tab === 'forecast') { if (!Tour.seen('ff.forecast')) tourFor('forecast', { delay: 1200 }); }
   else if (state.tab === 'map') tourFor('map', { delay: 900 });
+  else if (state.tab === 'hot') tourFor('hot', { delay: 1100 });
   else if (state.tab === 'log') { tourFor('log'); if (Tour.seen('ff.log') && document.querySelector('.code')) tourFor('crew'); }
   else if (state.tab === 'settings') tourFor('settings');
 }

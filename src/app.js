@@ -179,16 +179,19 @@ function render() {
   $('#flyseg').innerHTML = `<button class="${!state.fly ? 'on' : ''}" data-fly="0">Conventional</button><button class="${state.fly ? 'on' : ''}" data-fly="1">Fly</button>`;
   if (WEB && !featOn('map') && state.tab === 'map') state.tab = 'forecast';
   if (WEB && !featOn('clean') && state.tab === 'clean') state.tab = 'forecast';
-  document.querySelectorAll('nav button').forEach(b => { b.classList.toggle('on', b.dataset.tab === state.tab); if (WEB && b.dataset.tab === 'map') b.style.display = featOn('map') ? '' : 'none'; if (WEB && b.dataset.tab === 'clean') b.style.display = featOn('clean') ? '' : 'none'; });
+  if (WEB && !featOn('hot') && state.tab === 'hot') state.tab = 'forecast';
+  document.querySelectorAll('nav button').forEach(b => { b.classList.toggle('on', b.dataset.tab === state.tab); if (WEB && b.dataset.tab === 'map') b.style.display = featOn('map') ? '' : 'none'; if (WEB && b.dataset.tab === 'clean') b.style.display = featOn('clean') ? '' : 'none'; if (WEB && b.dataset.tab === 'hot') b.style.display = featOn('hot') ? '' : 'none'; });
   const m = $('main');
   if (state.tab === 'forecast') m.innerHTML = viewForecast();
   else if (state.tab === 'species') m.innerHTML = viewSpecies();
   else if (state.tab === 'log') m.innerHTML = viewLog();
   else if (state.tab === 'clean') { m.innerHTML = viewClean(); cleanCredits(); }
   else if (WEB && state.tab === 'map') m.innerHTML = viewMap();
+  else if (WEB && state.tab === 'hot') m.innerHTML = viewHotspots();
   else m.innerHTML = viewSettings();
   if (state.tab === 'forecast') bindChart();
   if (WEB && state.tab === 'map') mountMap();
+  if (WEB && state.tab === 'hot') mountHotspots();
   if (WEB && window.Stats && state.tab !== 'forecast') Stats.track('tab_' + state.tab);
   if (WEB) { toursAfterRender(); if (state.tab === 'forecast') watchConditions(); }
 }
@@ -630,7 +633,7 @@ function applyHash() {
     if (!eligible(spot()).find(s => s.id === id)) { const sp = spots().find(x => SPMAP[id].waters.includes(x.water)); if (sp) state.spotId = sp.id; }
     history.replaceState(null, '', location.pathname + location.search); render(); window.scrollTo(0, 0); return;
   }
-  const map = { forecast: 'forecast', marine: 'forecast', boating: 'forecast', species: 'species', regulations: 'species', rules: 'species', clean: 'clean', fillet: 'clean', log: 'log', catchlog: 'log', fishid: 'log', settings: 'settings', ...(WEB ? { map: 'map' } : {}) };
+  const map = { forecast: 'forecast', marine: 'forecast', boating: 'forecast', species: 'species', regulations: 'species', rules: 'species', clean: 'clean', fillet: 'clean', log: 'log', catchlog: 'log', fishid: 'log', settings: 'settings', ...(WEB ? { map: 'map', hotspots: 'hot', hot: 'hot', waypoints: 'hot' } : {}) };
   if (!map[h]) return;
   state.tab = map[h]; render();
   if (h === 'marine' || h === 'boating') setTimeout(() => { const el = document.getElementById('marine'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 300);
