@@ -131,7 +131,7 @@ function hsLures(x, plan, h) {
   }
   const lowLight = x.smp && /Dawn|Dusk|Night/.test(x.smp.lbin);
   if (plan.col === 't' || (lowLight && plan.a <= 4)) add(salt ? 'Topwater or popping cork' : 'Topwater', salt ? 'Walk-the-dog plug, popper, or a popping cork over a shrimp — fish are looking up.' : 'Popper, walking bait or buzzbait — fish are looking up.');
-  if (BAIT_FIRST[s.id] || (salt && plan.col === 'b' && !boat && x.cfg.from !== 'pier')) {
+  if (BAIT_FIRST[s.id] || plan.col === 'b') {
     if (x.cfg.from === 'surf') { const w = +x.c.wind || 10; add('Surf bottom rig', `${w < 10 ? '2–3' : w < 18 ? '4' : '5–6'} oz pyramid${w >= 18 ? ' or sputnik' : ''} sinker on a double-drop rig; cast to the slough.`); }
     else add(salt ? 'Bottom rig (bait)' : 'Bottom rig', `${oz(Math.max(.5, d / 12 * cf))} egg or bank sinker${salt ? ' on a fish-finder (Carolina) rig' : ''} — enough to hold the bottom in ${d} ft${x.current > .6 ? ' with this current' : ''}.`);
   }
