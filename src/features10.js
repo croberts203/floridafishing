@@ -265,7 +265,8 @@ async function hsOsm(from, water) {
   const query = `[out:json][timeout:25];(${q.join(';')};);out center tags 250;`, k = 'ff.osm.' + water + from + bb;
   const saved = lsGet(k, null); if (saved && saved.t > Date.now() - 14 * 864e5) return saved.list;
   let j = null;
-  for (const host of HS_OVERPASS) { try { const r = await hsFetch(host + '?data=' + encodeURIComponent(query), null, 15000); if (r.ok) { const x = await r.json(); if (x && Array.isArray(x.elements) && !/error/i.test(x.remark || '')) { j = x; break; } } } catch (e) { } }
+  // ask the servers at once and take the first good answer (max 12 s)
+  try { j = await Promise.any(HS_OVERPASS.map(host => hsFetch(host + '?data=' + encodeURIComponent(query), null, 12000).then(r => r.ok ? r.json() : Promise.reject()).then(x => x && Array.isArray(x.elements) && !/error/i.test(x.remark || '') ? x : Promise.reject()))); } catch (e) { }
   if (!j) throw new Error('osm');
   const list = (j.elements || []).map(el => {
     const t = el.tags || {}, lat = el.lat ?? (el.center || {}).lat, lng = el.lon ?? (el.center || {}).lon; if (lat == null) return null;
