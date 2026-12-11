@@ -4316,7 +4316,11 @@ function hsCtx() {
     HSC.res = pool.map(s => Engine.scoreSpecies(day, s, c, opts)); HSC.key = k;
   }
   const at = r => r.series[i] ? r.series[i].v : 0;
-  const ranked = HSC.res.slice().sort((a, b) => at(b) - at(a));
+  // which fish live at the depths on the screen? (hot spots found, else the depth model grid)
+  const dep = HS.list.length ? HS.list.filter(h => h.dhi != null).map(h => (h.dlo + h.dhi) / 2) : HS.grid ? HS.grid.v.filter(v => v != null && v < 0).map(v => ft(-v)) : [];
+  const fitArea = r => { if (dep.length < 3) return 1; const [lo, hi, col] = HS_DEPTH[r.sp.id] || [0, 999, 'b']; if (col === 't') return .8; const n = dep.filter(d => d >= lo * .7 && d <= hi * 1.3).length; return .3 + .7 * n / dep.length; };
+  const rank = r => at(r) * fitArea(r);
+  const ranked = HSC.res.slice().sort((a, b) => rank(b) - rank(a));
   const r = (HS.sp && HS.sp !== 'auto' && HSC.res.find(x => x.sp.id === HS.sp)) || ranked[0];
   const sf = safety({ ...spt, water: c0.from === 'boat' && c0.water === 'ocean' ? 'nearshore' : spt.water }, t0);
   const current = c0.water === 'river' ? .7 : smp && smp.ts ? smp.cs : .3;
