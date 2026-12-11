@@ -4320,7 +4320,7 @@ function hsCtx() {
   const r = (HS.sp && HS.sp !== 'auto' && HSC.res.find(x => x.sp.id === HS.sp)) || ranked[0];
   const sf = safety({ ...spt, water: c0.from === 'boat' && c0.water === 'ocean' ? 'nearshore' : spt.water }, t0);
   const current = c0.water === 'river' ? .7 : smp && smp.ts ? smp.cs : .3;
-  return { cfg: c0, spt, t0, day, i, smp, c, ranked, r, v: r ? at(r) * sf.f : 0, sf, current, at };
+  return { cfg: c0, spt, t0, day, i, smp, c, ranked, r, v: r ? at(r) : 0, sf, current, at }; // the advisory is shown as a warning, not folded into the fish score
 }
 function hsDefaultTime() {
   const today = midnight(Date.now()), d0 = state.day0 || today;
@@ -4441,7 +4441,7 @@ function hsNowDyn() {
   const lb = x.smp ? x.smp.lbin : '', tide = x.smp && x.smp.ts ? Engine.stageLabel(x.smp.ts).toLowerCase() + ' tide' : '';
   const bits = [lb && ({ Dawn: 'first light', Dusk: 'last light' }[lb] || lb.toLowerCase()), tide, x.c.wtemp ? `water ${Math.round(+x.c.wtemp)}°F` : '', x.c.clarity && x.c.clarity + ' water', x.c.wind != null ? `wind ${x.c.windDir != null ? compass(x.c.windDir) + ' ' : ''}${Math.round(+x.c.wind)} mph` : '', { ff: 'barometer falling fast', f: 'barometer falling', r: 'barometer rising', pf: 'post-front', s: 'steady barometer' }[x.c.pressure]].filter(Boolean);
   return `<div class="row" style="gap:8px;align-items:center;margin-top:6px"><b style="font-size:17px">${fmtT(HS.t)}</b><span class="score s${Engine.rating(x.v)[1]}" title="Bite score at this time">${Math.round(x.v)}</span><span class="small">${x.r ? esc(x.r.sp.name) : ''} · ${Engine.rating(x.v)[0].toLowerCase()} bite</span></div>
-   <div class="small muted" style="margin-top:2px">${esc(bits.join(' · '))} — conditions from ${esc(x.spt.name)}${x.sf.why ? ` · <b style="color:var(--bad)">${esc(x.sf.why)}</b>` : ''}</div>
+   <div class="small muted" style="margin-top:2px">${esc(bits.join(' · '))} — conditions from ${esc(x.spt.name)}</div>${x.sf.why && x.cfg.from === 'boat' ? `<div class="small" style="color:var(--bad);margin-top:3px"><b>⚠️ ${esc(x.sf.why)}</b> — check the marine forecast before you go out.</div>` : ''}
    ${plan ? `<div class="hstarget"><div><b>🎯 Fish ${plan.a}–${plan.b} ft</b>, ${esc(plan.where)}</div><div class="small muted">${esc(plan.why.slice(0, 3).join('; '))}.</div>
     <div class="cchips" style="margin-top:4px">${hsColorChips(x, plan)}</div></div>` : ''}`;
 }
