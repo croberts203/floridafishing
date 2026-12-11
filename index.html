@@ -189,6 +189,7 @@ img.fphoto{object-fit:cover;border-radius:8px;display:block;flex:none;background
 @keyframes hspulse{50%{box-shadow:0 0 0 5px rgba(224,38,43,.2),0 0 18px 7px rgba(255,90,40,.55)}}
 .hsheat{font:800 14px system-ui}
 .hslures{margin-top:8px;padding:8px;border-radius:10px;background:rgba(63,208,181,.08);border:1px solid var(--line)}.hslures .small{margin-top:3px}
+.hsmar{width:24px;height:24px;border-radius:7px;background:#fff;display:flex;align-items:center;justify-content:center;font-size:14px;border:1.5px solid #182241;box-shadow:0 1px 4px rgba(0,0,0,.4)}
 </style></head>
 <body>
 <header><div class="hrow"><span id="logo"></span><h1>Fish Bite Forecast<small>Bites · tides · marine</small></h1><div class="seg" id="flyseg"></div></div></header>
@@ -3887,7 +3888,7 @@ function hsCfg() {
   return {
     from: s.from || (w === 'surf' ? 'surf' : w === 'offshore' || w === 'nearshore' ? 'boat' : 'shore'),
     water: s.water || (w === 'fresh' || w === 'greatlakes' ? 'lake' : 'ocean'),
-    show: { chart: true, contours: true, shade: true, wrecks: true, wpts: true, ...(s.show || {}) },
+    show: { chart: true, contours: true, shade: true, wrecks: true, marinas: true, wpts: true, ...(s.show || {}) },
   };
 }
 function hsSet(patch) { state.settings.hs = { ...hsCfg(), ...(state.settings.hs || {}), ...patch }; Store.saveSettings(); }
@@ -3938,7 +3939,7 @@ function viewHotspots() {
    <div class="hsrow"><span class="small muted">Fishing from</span>${seg('from', HS.FROM, c.from)}</div>
    <div class="hsrow"><span class="small muted">Water</span>${seg('water', HS.WATER, c.water)}</div>
    <div id="hsNow">${hsNowHtml()}</div>
-   <div class="row maptools" style="margin-top:6px">${chk('chart', 'Chart depths')}${chk('contours', 'Contour lines')}${chk('shade', 'Depth shading')}${chk('wrecks', 'Wrecks & reefs')}${chk('wpts', 'Waypoints')}</div>
+   <div class="row maptools" style="margin-top:6px">${chk('chart', 'Chart depths')}${chk('contours', 'Contour lines')}${chk('shade', 'Depth shading')}${chk('wrecks', 'Wrecks & reefs')}${chk('marinas', 'Marinas & ramps')}${chk('wpts', 'Waypoints')}</div>
    <div id="hsSlot">${MAP.failed ? '<div class="small muted" style="padding:20px">The map couldn’t load — check your connection.</div>' : MAP.loaded ? '' : '<div class="small muted" style="padding:20px">Loading map…</div>'}</div>
    <div class="row" style="margin-top:8px;gap:8px"><button class="btn" data-hsfind="1">🔎 Find hot spots in view</button><button class="btn ghost" data-hsme="1" style="flex:0 0 auto;width:auto">📍 Mark my spot</button></div>
    <div class="small muted" id="hsMsg" style="margin-top:6px">${HS.msg || (today ? today + ' · ' : '') + 'Zoom to the water you’ll fish, then tap <b>Find hot spots</b>. Tap anywhere for the depth and to save a waypoint.'}</div></div>
@@ -4023,6 +4024,13 @@ async function hsRefresh() {
   const m = HS.map; if (!m || state.tab !== 'hot') return; const c = hsCfg();
   if (c.show.wrecks && m.getZoom() >= 10) Promise.all([c.water === 'ocean' ? hsWrecks().catch(() => []) : [], hsOsm('boat', c.water).catch(() => [])]).then(([a, b]) => a.concat(b.filter(p => /wreck|obstruction|reef|rock/.test(p.kind)).map(p => ({ ...p, name: p.name || HS_KIND[p.kind].name })))).then(list => { if (!hsCfg().show.wrecks) return; const g = L.layerGroup(); list.forEach(w => L.marker([w.lat, w.lng], { icon: L.divIcon({ html: `<div class="hswk">${HS_KIND[w.kind].icon}</div>`, className: 'mpinwrap', iconSize: [22, 22], iconAnchor: [11, 11] }) }).bindPopup(`<b>${esc(w.name)}</b>${w.depth ? `<br>${esc(w.depth)}` : ''}<br><span class="gps">${gpsText(w.lat, w.lng)}</span>`).addTo(g)); hsLayer('wrecks', g); }).catch(() => { });
   else hsLayer('wrecks', null);
+  if (c.show.marinas && m.getZoom() >= 10) hsMarinas().then(list => {
+    if (!hsCfg().show.marinas || !HS.map) return; const g = L.layerGroup();
+    list.forEach(p => L.marker([p.lat, p.lng], { icon: L.divIcon({ html: `<div class="hsmar">${p.icon}</div>`, className: 'mpinwrap', iconSize: [24, 24], iconAnchor: [12, 12] }) })
+      .bindPopup(`<b>${esc(p.name)}</b><br><span class="small">${esc(p.what)}${p.fee === 'yes' ? ' · fee' : p.fee === 'no' ? ' · free' : ''}</span>${p.phone ? `<br><a href="tel:${esc(p.phone)}">${esc(p.phone)}</a>` : ''}${p.web ? `<br><a href="${esc(p.web)}" target="_blank" rel="noopener">Website</a>` : ''}${p.vhf ? `<br>VHF ${esc(p.vhf)}` : ''}<br><span class="gps">${gpsText(p.lat, p.lng)}</span><br><a href="https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}" target="_blank" rel="noopener">Directions</a> · <span class="small muted">© OpenStreetMap</span>`).addTo(g));
+    hsLayer('marinas', g);
+  }).catch(() => { });
+  else hsLayer('marinas', null);
   if (!(c.show.contours || c.show.shade) || m.getZoom() < 9) { hsLayer('contours', null); hsLayer('shade', null); return; }
   try { const g = await hsGrid(); if (g && HS.map) hsDrawDepth(g); } catch (e) { hsLayer('contours', null); hsLayer('shade', null); }
 }
@@ -4131,6 +4139,26 @@ async function hsWrecks() {
     out.push({ lat, lng, kind, dtop: d ? parseInt(d) : null, name: (/fish ?haven/i.test(txt) ? 'Fish haven / artificial reef' : name ? 'Wreck: ' + name : HS_KIND[kind].name), depth: d });
   }
   if (out.length) lsSet(k, out); return out;
+}
+
+// ---- marinas, boat ramps and fuel docks (OpenStreetMap), cached by ~0.25° tile ----
+async function hsMarinas() {
+  const b = HS.map.getBounds(), q4 = v => Math.floor(v * 4) / 4, cells = [];
+  for (let la = q4(b.getSouth()); la <= b.getNorth(); la += .25) for (let lo = q4(b.getWest()); lo <= b.getEast(); lo += .25) cells.push([la, lo]);
+  const one = async ([la, lo]) => {
+    const k = `ff.mar.${la},${lo}`, saved = lsGet(k, null); if (saved && saved.t > Date.now() - 30 * 864e5) return saved.list;
+    const bb = `${la},${lo},${la + .25},${lo + .25}`;
+    const query = `[out:json][timeout:20];(nwr["leisure"="marina"](${bb});nwr["leisure"="slipway"](${bb});nwr["amenity"="boat_ramp"](${bb});nwr["waterway"="fuel"](${bb});nwr["amenity"="fuel"]["boat"="yes"](${bb}););out center tags 200;`;
+    const j = await Promise.any(HS_OVERPASS.map(h => hsFetch(h + '?data=' + encodeURIComponent(query), null, 12000).then(r => r.ok ? r.json() : Promise.reject()).then(x => x && Array.isArray(x.elements) && !/error/i.test(x.remark || '') ? x : Promise.reject())));
+    const list = j.elements.map(el => {
+      const t = el.tags || {}, lat = el.lat ?? (el.center || {}).lat, lng = el.lon ?? (el.center || {}).lon; if (lat == null || t.access === 'private' || t.access === 'no') return null;
+      const marina = t.leisure === 'marina', fuel = t.waterway === 'fuel' || t.amenity === 'fuel';
+      return { lat, lng, icon: marina ? '⚓' : fuel ? '⛽' : '⛵', what: marina ? 'Marina' + (t['seamark:small_craft_facility:category'] || t.fuel ? ' · fuel' : '') : fuel ? 'Marine fuel' : 'Boat ramp', name: t.name || (marina ? 'Marina' : fuel ? 'Marine fuel' : 'Boat ramp'), fee: t.fee, phone: t.phone || t['contact:phone'] || '', web: /^https?:\/\//.test(t.website || t['contact:website'] || '') ? (t.website || t['contact:website']) : '', vhf: t['seamark:radio_station:channel'] || t.vhf || '' };
+    }).filter(Boolean);
+    lsSet(k, { t: Date.now(), list }); return list;
+  };
+  const lists = await Promise.all(cells.slice(0, 6).map(c => one(c).catch(() => [])));
+  return lists.flat();
 }
 
 // ---- OpenStreetMap structure for the way you fish ----
