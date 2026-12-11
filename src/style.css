@@ -184,3 +184,4 @@ img.fphoto{object-fit:cover;border-radius:8px;display:block;flex:none;background
 .hsheat{font:800 14px system-ui}
 .hslures{margin-top:8px;padding:8px;border-radius:10px;background:rgba(63,208,181,.08);border:1px solid var(--line)}.hslures .small{margin-top:3px}
 .hsmar{width:24px;height:24px;border-radius:7px;background:#fff;display:flex;align-items:center;justify-content:center;font-size:14px;border:1.5px solid #182241;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+.hsreef{font-size:16px;width:22px;height:22px;border-radius:50%;background:rgba(255,255,255,.85);display:flex;align-items:center;justify-content:center;border:1.5px solid #c2410c;box-shadow:0 1px 3px rgba(0,0,0,.4)}

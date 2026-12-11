@@ -70,7 +70,7 @@ function viewHotspots() {
    <div class="hsrow"><span class="small muted">Fishing from</span>${seg('from', HS.FROM, c.from)}</div>
    <div class="hsrow"><span class="small muted">Water</span>${seg('water', HS.WATER, c.water)}</div>
    <div id="hsNow">${hsNowHtml()}</div>
-   <div class="row maptools" style="margin-top:6px">${chk('chart', 'Chart depths')}${chk('contours', 'Contour lines')}${chk('shade', 'Depth shading')}${chk('wrecks', 'Wrecks & reefs')}${chk('marinas', 'Marinas & ramps')}${chk('wpts', 'Waypoints')}</div>
+   <div class="row maptools" style="margin-top:6px">${chk('chart', 'Chart depths')}${chk('contours', 'Contour lines')}${chk('shade', 'Depth shading')}${chk('wrecks', 'Wrecks')}${chk('reefs', 'Artificial reefs')}${chk('habitat', 'Grass & oysters')}${chk('marinas', 'Marinas, ramps & bait')}${chk('wpts', 'Waypoints')}</div>
    <div id="hsSlot">${MAP.failed ? '<div class="small muted" style="padding:20px">The map couldn’t load — check your connection.</div>' : MAP.loaded ? '' : '<div class="small muted" style="padding:20px">Loading map…</div>'}</div>
    <div class="row" style="margin-top:8px;gap:8px"><button class="btn" data-hsfind="1">🔎 Find hot spots in view</button><button class="btn ghost" data-hsme="1" style="flex:0 0 auto;width:auto">📍 Mark my spot</button></div>
    <div class="small muted" id="hsMsg" style="margin-top:6px">${HS.msg || (today ? today + ' · ' : '') + 'Zoom to the water you’ll fish, then tap <b>Find hot spots</b>. Tap anywhere for the depth and to save a waypoint.'}</div></div>
@@ -277,13 +277,14 @@ async function hsMarinas() {
   const b = HS.map.getBounds(), q4 = v => Math.floor(v * 4) / 4, cells = [];
   for (let la = q4(b.getSouth()); la <= b.getNorth(); la += .25) for (let lo = q4(b.getWest()); lo <= b.getEast(); lo += .25) cells.push([la, lo]);
   const one = async ([la, lo]) => {
-    const k = `ff.mar.${la},${lo}`, saved = lsGet(k, null); if (saved && saved.t > Date.now() - 30 * 864e5) return saved.list;
+    const k = `ff.mar2.${la},${lo}`, saved = lsGet(k, null); if (saved && saved.t > Date.now() - 30 * 864e5) return saved.list;
     const bb = `${la},${lo},${la + .25},${lo + .25}`;
-    const query = `[out:json][timeout:20];(nwr["leisure"="marina"](${bb});nwr["leisure"="slipway"](${bb});nwr["amenity"="boat_ramp"](${bb});nwr["waterway"="fuel"](${bb});nwr["amenity"="fuel"]["boat"="yes"](${bb}););out center tags 200;`;
+    const query = `[out:json][timeout:20];(nwr["leisure"="marina"](${bb});nwr["leisure"="slipway"](${bb});nwr["amenity"="boat_ramp"](${bb});nwr["waterway"="fuel"](${bb});nwr["amenity"="fuel"]["boat"="yes"](${bb});nwr["shop"="fishing"](${bb}););out center tags 200;`;
     const j = await Promise.any(HS_OVERPASS.map(h => hsFetch(h + '?data=' + encodeURIComponent(query), null, 12000).then(r => r.ok ? r.json() : Promise.reject()).then(x => x && Array.isArray(x.elements) && !/error/i.test(x.remark || '') ? x : Promise.reject())));
     const list = j.elements.map(el => {
       const t = el.tags || {}, lat = el.lat ?? (el.center || {}).lat, lng = el.lon ?? (el.center || {}).lon; if (lat == null || t.access === 'private' || t.access === 'no') return null;
-      const marina = t.leisure === 'marina', fuel = t.waterway === 'fuel' || t.amenity === 'fuel';
+      const marina = t.leisure === 'marina', fuel = t.waterway === 'fuel' || t.amenity === 'fuel', shop = t.shop === 'fishing';
+      if (shop) return { lat, lng, icon: '🪝', what: 'Bait & tackle', name: t.name || 'Bait & tackle', phone: t.phone || t['contact:phone'] || '', web: /^https?:\/\//.test(t.website || '') ? t.website : '', fee: '', vhf: '' };
       return { lat, lng, icon: marina ? '⚓' : fuel ? '⛽' : '⛵', what: marina ? 'Marina' + (t['seamark:small_craft_facility:category'] || t.fuel ? ' · fuel' : '') : fuel ? 'Marine fuel' : 'Boat ramp', name: t.name || (marina ? 'Marina' : fuel ? 'Marine fuel' : 'Boat ramp'), fee: t.fee, phone: t.phone || t['contact:phone'] || '', web: /^https?:\/\//.test(t.website || t['contact:website'] || '') ? (t.website || t['contact:website']) : '', vhf: t['seamark:radio_station:channel'] || t.vhf || '' };
     }).filter(Boolean);
     lsSet(k, { t: Date.now(), list }); return list;

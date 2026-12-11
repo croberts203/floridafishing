@@ -1,8 +1,8 @@
 // Offline support: cache the app shell, plus the last tides, weather, map code and map tiles you looked at,
 // so the forecast still works out on the water with no signal. Live data always tries the network first.
-const CACHE = 'fishforecast-v20', DATA = 'fishforecast-data-v1', TILES = 'fishforecast-tiles-v1';
+const CACHE = 'fishforecast-v21', DATA = 'fishforecast-data-v1', TILES = 'fishforecast-tiles-v1';
 const DATA_HOSTS = ['api.open-meteo.com', 'marine-api.open-meteo.com', 'unpkg.com', 'api.weather.gov'];
-const TILE_HOSTS = ['basemap.nationalmap.gov', 'server.arcgisonline.com', 'gis.charttools.noaa.gov'];
+const TILE_HOSTS = ['basemap.nationalmap.gov', 'server.arcgisonline.com', 'gis.charttools.noaa.gov', 'coast.noaa.gov', 'gis.myfwc.com'];
 const isData = u => DATA_HOSTS.includes(u.hostname) || (u.hostname.endsWith('.supabase.co') && u.pathname.includes('/functions/v1/noaa-tides'));
 async function trim(name, max) { const c = await caches.open(name), ks = await c.keys(); for (let i = 0; i < ks.length - max; i++) await c.delete(ks[i]); }
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
