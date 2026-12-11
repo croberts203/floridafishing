@@ -182,6 +182,13 @@ img.fphoto{object-fit:cover;border-radius:8px;display:block;flex:none;background
 .hsclab{display:inline-block;font:700 10px system-ui;color:#6b3f0c;background:rgba(255,255,255,.75);border-radius:4px;padding:0 3px}
 .hsshade{image-rendering:auto}
 .col{display:flex;flex-direction:column}
+.hsnow{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:9px 10px;margin:8px 0 4px}
+.hsnow input[type=range]{padding:0;accent-color:var(--accent)}
+.hstarget{margin-top:8px;padding-top:7px;border-top:1px dashed var(--line)}
+.hsnum.hot{box-shadow:0 0 0 3px rgba(224,38,43,.35),0 0 12px 4px rgba(255,90,40,.75);animation:hspulse 1.6s ease-in-out infinite}
+@keyframes hspulse{50%{box-shadow:0 0 0 5px rgba(224,38,43,.2),0 0 18px 7px rgba(255,90,40,.55)}}
+.hsheat{font:800 14px system-ui}
+.hslures{margin-top:8px;padding:8px;border-radius:10px;background:rgba(63,208,181,.08);border:1px solid var(--line)}.hslures .small{margin-top:3px}
 </style></head>
 <body>
 <header><div class="hrow"><span id="logo"></span><h1>Fish Bite Forecast<small>Bites · tides · marine</small></h1><div class="seg" id="flyseg"></div></div></header>
@@ -3930,6 +3937,7 @@ function viewHotspots() {
   return `<div class="card mapcard"><h2 style="margin:2px 2px 8px">Hot spots</h2>
    <div class="hsrow"><span class="small muted">Fishing from</span>${seg('from', HS.FROM, c.from)}</div>
    <div class="hsrow"><span class="small muted">Water</span>${seg('water', HS.WATER, c.water)}</div>
+   <div id="hsNow">${hsNowHtml()}</div>
    <div class="row maptools" style="margin-top:6px">${chk('chart', 'Chart depths')}${chk('contours', 'Contour lines')}${chk('shade', 'Depth shading')}${chk('wrecks', 'Wrecks & reefs')}${chk('wpts', 'Waypoints')}</div>
    <div id="hsSlot">${MAP.failed ? '<div class="small muted" style="padding:20px">The map couldn’t load — check your connection.</div>' : MAP.loaded ? '' : '<div class="small muted" style="padding:20px">Loading map…</div>'}</div>
    <div class="row" style="margin-top:8px;gap:8px"><button class="btn" data-hsfind="1">🔎 Find hot spots in view</button><button class="btn ghost" data-hsme="1" style="flex:0 0 auto;width:auto">📍 Mark my spot</button></div>
@@ -3940,14 +3948,22 @@ function viewHotspots() {
 }
 function hsListHtml() {
   if (!HS.list.length) return '';
-  return `<div class="card"><h2>Hot spots in view</h2><div class="small muted" style="margin-bottom:6px">Ranked for ${esc(HS.FROM.find(x => x[0] === hsCfg().from)[1].toLowerCase())} fishing. Tap a number on the map or a row here.</div>
-   ${HS.list.map((h, i) => { const k = HS_KIND[h.kind];
-    return `<div class="hsitem${HS.open === i ? ' on' : ''}" data-hsopen="${i}"><div class="hsnum">${i + 1}</div><div style="flex:1;min-width:0">
-      <b>${k.icon} ${esc(h.name || k.name)}</b>${h.depth ? ` <span class="small muted">· ${esc(h.depth)}</span>` : ''}
+  const x = HS.x, plan = HS.plan, order = HS.list.map((h, i) => i).sort((a, b) => (HS.list[b].heat || 0) - (HS.list[a].heat || 0));
+  const top = order.slice(0, 3).filter(i => (HS.list[i].heat || 0) >= 25).map(i => '#' + (i + 1));
+  return `<div class="card"><h2>Hot spots at ${fmtT(HS.t)}</h2><div class="small muted" style="margin-bottom:6px">${top.length ? `Hottest now: <b>${top.join(', ')}</b>. ` : 'Nothing is really firing at this time — try the Best time button. '}Ranked for ${esc(HS.FROM.find(z => z[0] === hsCfg().from)[1].toLowerCase())} fishing${plan ? ` for ${esc(plan.sp.name.toLowerCase())}` : ''}. Slide the time and the colors change.</div>
+   ${order.map(i => { const h = HS.list[i], k = HS_KIND[h.kind], v = Math.round(h.heat || 0);
+    return `<div class="hsitem${HS.open === i ? ' on' : ''}" data-hsopen="${i}"><div class="hsnum" style="background:${heatColor(v)}">${i + 1}</div><div style="flex:1;min-width:0">
+      <div class="hrow"><b style="flex:1">${k.icon} ${esc(h.name || k.name)}</b><span class="hsheat" style="color:${heatColor(v)}">${v >= 60 ? '🔥 ' : ''}${v}</span></div>
+      <div class="small muted">${h.depth ? esc(h.depth) : ''}${h.fit ? (h.depth ? ' · ' : '') + esc(h.fit) : ''}</div>
       <div class="gps">${gpsText(h.lat, h.lng)}</div>
-      ${HS.open === i ? `<div class="small" style="margin-top:4px">${esc(h.note ? h.note + ' ' : '')}${k.tip}</div>
-       <div class="row" style="margin-top:8px;gap:6px;flex-wrap:wrap"><button class="btn sm" data-hswpt="${i}">★ Save waypoint</button><button class="btn sm ghost" data-hscopy="${h.lat},${h.lng}">Copy GPS</button><a class="btn sm ghost" href="https://www.google.com/maps/dir/?api=1&destination=${h.lat},${h.lng}" target="_blank" rel="noopener">Navigate</a></div>` : ''}
+      ${HS.open === i ? hsDetail(h, x, plan) : ''}
      </div></div>`; }).join('')}</div>`;
+}
+function hsDetail(h, x, plan) {
+  const k = HS_KIND[h.kind], lures = x && plan ? hsLures(x, plan, h) : [];
+  return `<div class="small" style="margin-top:6px">${esc(h.note ? h.note + ' ' : '')}${k.tip}</div>
+   ${lures.length ? `<div class="hslures"><div class="small"><b>What to throw at ${fmtT(HS.t)}</b>${plan ? ` <span class="muted">(${esc(plan.sp.name.toLowerCase())}, ${plan.a}–${plan.b} ft)</span>` : ''}</div>${lures.map(l => `<div class="small"><b>${esc(l.name)}</b> — ${esc(l.detail)}</div>`).join('')}<div class="cchips" style="margin-top:4px">${hsColorChips(x, plan)}</div></div>` : ''}
+   <div class="row" style="margin-top:8px;gap:6px;flex-wrap:wrap"><button class="btn sm" data-hswpt="${HS.list.indexOf(h)}">★ Save waypoint</button><button class="btn sm ghost" data-hscopy="${h.lat},${h.lng}">Copy GPS</button><a class="btn sm ghost" href="https://www.google.com/maps/dir/?api=1&destination=${h.lat},${h.lng}" target="_blank" rel="noopener">Navigate</a></div>`;
 }
 function hsWptCard() {
   const w = hsWpts();
@@ -3981,7 +3997,7 @@ function mountHotspots() {
     L.control.scale({ imperial: true, metric: false }).addTo(m);
     HS.enc = new (HSEnc())('', { maxZoom: 18, opacity: .9, attribution: 'NOAA ENC — not for navigation' });
     m.on('click', e => hsTap(e.latlng.lat, e.latlng.lng));
-    m.on('moveend', () => { clearTimeout(HS._mv); HS._mv = setTimeout(hsRefresh, 450); });
+    m.on('moveend', () => { clearTimeout(HS._mv); HS._mv = setTimeout(() => { hsRefresh(); hsReheat(true); }, 450); });
     const sp = spot(); m.setView(sp && sp.lat != null ? [sp.lat, sp.lng] : [30.33, -81.4], 12);
   } else slot.appendChild(HS.el);
   setTimeout(() => { if (HS.map) { HS.map.invalidateSize(); hsDrawStatic(); hsRefresh(); } }, 50);
@@ -3992,7 +4008,7 @@ function hsDrawStatic() {
   const m = HS.map; if (!m) return; const c = hsCfg();
   if (c.show.chart && !m.hasLayer(HS.enc)) HS.enc.addTo(m); else if (!c.show.chart && m.hasLayer(HS.enc)) m.removeLayer(HS.enc);
   const g = L.layerGroup();
-  HS.list.forEach((h, i) => L.marker([h.lat, h.lng], { icon: L.divIcon({ html: `<div class="hsnum map">${i + 1}</div>`, className: 'mpinwrap', iconSize: [26, 26], iconAnchor: [13, 13] }), zIndexOffset: 500 - i })
+  HS.list.forEach((h, i) => L.marker([h.lat, h.lng], { icon: L.divIcon({ html: `<div class="hsnum map${(h.heat || 0) >= 60 ? ' hot' : ''}" style="background:${heatColor(h.heat || 0)}">${i + 1}</div>`, className: 'mpinwrap', iconSize: [26, 26], iconAnchor: [13, 13] }), zIndexOffset: 500 - i })
     .on('click', ev => { L.DomEvent.stopPropagation(ev); hsOpen(i, false); }).addTo(g));
   hsLayer('hot', g);
   if (c.show.wpts) {
@@ -4112,7 +4128,7 @@ async function hsWrecks() {
     const name = a.vesslterms || a.objnam || a.name || a.vessel_name || '';
     const dep = a.depth ?? a.valsou ?? a.sounding; const d = dep != null && isFinite(+dep) && +dep > 0 ? `${Math.round(+dep * (/meter/i.test(txt) || a.valsou != null ? 3.28084 : 1))} ft over it` : '';
     const kind = f.src >= 10 ? 'wreck' : 'obstruction';
-    out.push({ lat, lng, kind, name: (/fish ?haven/i.test(txt) ? 'Fish haven / artificial reef' : name ? 'Wreck: ' + name : HS_KIND[kind].name), depth: d });
+    out.push({ lat, lng, kind, dtop: d ? parseInt(d) : null, name: (/fish ?haven/i.test(txt) ? 'Fish haven / artificial reef' : name ? 'Wreck: ' + name : HS_KIND[kind].name), depth: d });
   }
   if (out.length) lsSet(k, out); return out;
 }
@@ -4154,9 +4170,9 @@ function hsBottom(g, from) {
     const d = -ft(v), gx = (gAt(g, i, j + 1) - gAt(g, i, j - 1)) / 2, gy = (gAt(g, i + 1, j) - gAt(g, i - 1, j)) / 2;
     const slope = ft(Math.hypot(gx, gy)) / (dist / 30.48); // feet of drop per 100 ft
     const [lat, lng] = gLL(g, i, j), lo = -ft(Math.max(...nb)), hi = -ft(Math.min(...nb));
-        if (nb.every(x => x < v) && hi - d >= Math.max(3, d * .12)) out.push({ lat, lng, kind: 'hump', s: Math.min(1, 2 * (hi - d) / Math.max(d, 5)), depth: `tops ~${Math.round(d)} ft in ${Math.round(hi)} ft` });
-    else if (nb.every(x => x > v) && d - lo >= Math.max(3, d * .12)) out.push({ lat, lng, kind: from === 'surf' && sd <= 150 ? 'trough' : 'hole', s: Math.min(1, 2 * (d - lo) / Math.max(d, 5)), depth: `~${Math.round(d)} ft, ${Math.round(lo)} ft around it` });
-    else if (slope >= (d < 30 ? 1.2 : .6)) out.push({ lat, lng, kind: from === 'surf' && sd <= 150 ? 'trough' : 'ledge', s: Math.min(1, slope / 6), depth: `${Math.round(lo)}–${Math.round(hi)} ft` });
+        if (nb.every(x => x < v) && hi - d >= Math.max(3, d * .12)) out.push({ lat, lng, kind: 'hump', dlo: d, dhi: hi, s: Math.min(1, 2 * (hi - d) / Math.max(d, 5)), depth: `tops ~${Math.round(d)} ft in ${Math.round(hi)} ft` });
+    else if (nb.every(x => x > v) && d - lo >= Math.max(3, d * .12)) out.push({ lat, lng, kind: from === 'surf' && sd <= 150 ? 'trough' : 'hole', dlo: lo, dhi: d, s: Math.min(1, 2 * (d - lo) / Math.max(d, 5)), depth: `~${Math.round(d)} ft, ${Math.round(lo)} ft around it` });
+    else if (slope >= (d < 30 ? 1.2 : .6)) out.push({ lat, lng, kind: from === 'surf' && sd <= 150 ? 'trough' : 'ledge', dlo: lo, dhi: hi, s: Math.min(1, slope / 6), depth: `${Math.round(lo)}–${Math.round(hi)} ft` });
   }
   // strongest first, then keep them spread out
   out.sort((a, b) => b.s - a.s); const keep = [];
@@ -4192,7 +4208,14 @@ async function hsFind() {
       if (keep.some(k => distM(k.lat, k.lng, p.lat, p.lng) < 120)) continue;
       keep.push(p); seen[p.kind] = (seen[p.kind] || 0) + 1;
     }
-    HS.list = keep; HS.open = null;
+    // depth at structure that came without one (jetties, piers, wrecks…) from the depth model
+    const need = keep.filter(p => p.dhi == null);
+    if (need.length && (c.water === 'ocean' || c.from === 'boat')) {
+      try { const v = await hsSamples(need.map(p => [p.lng, p.lat])); need.forEach((p, i) => { if (v[i] != null && v[i] < 0) { const bot = Math.round(ft(-v[i])); p.dhi = bot; p.dlo = p.dtop != null ? Math.min(p.dtop, bot) : Math.max(0, bot - 6); if (!p.depth) p.depth = `~${bot} ft`; } }); } catch (e) { }
+    }
+    HS.list = keep; HS.open = null; hsPanel();
+    if (HS.x) keep.forEach(h => Object.assign(h, hsHeat(h, HS.x, HS.plan)));
+    keep.sort((a, b) => (b.heat || 0) - (a.heat || 0));
     if (!keep.length) hsMsg(HS.osmDown ? 'The structure map server is busy right now — try again in a few minutes.' : c.water === 'ocean' ? 'Nothing stood out in this view. Try zooming out a little or moving along the shoreline.' : 'No mapped structure here yet. Turn on <b>Chart depths</b> and tap the map for depths, and drop your own waypoints as you find fish.');
     else { let best = ''; try { const w = weekCell(spot(), midnight(Date.now())); if (w && w.best) best = ` Best bet today: ${esc(w.best.sp.name)}.`; } catch (e) { } hsMsg(`${keep.length} hot spots found — numbered best first.${best}${HS.osmDown ? ' (The piers/jetties/structure server is busy — bottom features only for now. Try again later.)' : ''}`); }
     hsDrawStatic(); $('#hsList').innerHTML = hsListHtml();
@@ -4229,7 +4252,7 @@ document.addEventListener('click', e => {
   if (t.tagName === 'A') return;
   e.preventDefault();
   if (d.hsfrom || d.hswater) {
-    const prev = hsCfg(); hsSet(d.hsfrom ? { from: d.hsfrom } : { water: d.hswater }); HS.list = []; HS.msg = '';
+    const prev = hsCfg(); hsSet(d.hsfrom ? { from: d.hsfrom } : { water: d.hswater }); HS.list = []; HS.msg = ''; HS.sp = 'auto';
     if (d.hswater && HS.map && (d.hswater === 'ocean') !== (prev.water === 'ocean')) { Object.values(HS.bases).forEach(l => HS.map.removeLayer(l)); (d.hswater === 'ocean' ? HS.bases['Fishing chart'] : HS.bases['Satellite']).addTo(HS.map); }
     return hsRerender();
   }
@@ -4249,6 +4272,201 @@ document.addEventListener('change', e => {
   const t = e.target;
   if (t.dataset && t.dataset.hsshow) { hsSet({ show: { ...hsCfg().show, [t.dataset.hsshow]: t.checked } }); HS.gridKey = ''; hsDrawStatic(); hsRefresh(); return; }
   if (t.id === 'hsGpxIn' && t.files && t.files[0]) hsImport(t.files[0]);
+});
+
+// ===== Hotspots, part 2: fish it NOW. For any time of day it reads the forecast conditions (light, tide and current,
+// water temperature, clarity, wind, barometer), works out how deep the target fish should be, heats up the hot spots
+// that match, and says what to throw to get a lure to that depth. =====
+
+// typical depth band in feet and where in the water column: b = on the bottom / structure, m = suspended, t = near the top
+var HS_DEPTH = {
+  bass: [2, 20, 'b'], bream: [2, 8, 'm'], redear: [3, 12, 'b'], crappie: [6, 25, 'm'], 'panfish-other': [1, 8, 'm'], catfish: [5, 30, 'b'], shad: [3, 15, 'm'],
+  trout: [2, 10, 'm'], flounder: [3, 25, 'b'], redfish: [1, 8, 'b'], blackdrum: [4, 25, 'b'], sheepshead: [4, 25, 'b'], pompano: [2, 8, 'b'], whiting: [3, 12, 'b'],
+  bluefish: [3, 20, 'm'], cobia: [5, 60, 'm'], tarpon: [4, 30, 'm'], spanish: [5, 40, 't'], jack: [5, 60, 'm'], tripletail: [2, 30, 't'], king: [30, 120, 'm'],
+  mahi: [0, 40, 't'], reef: [40, 200, 'b'], smallmouth: [5, 25, 'b'], walleye: [8, 35, 'b'], perch: [8, 30, 'b'], pike: [4, 15, 'm'], musky: [6, 20, 'm'],
+  rainbow: [3, 20, 'm'], brown: [4, 25, 'm'], brook: [1, 6, 'm'], laketrout: [30, 120, 'b'], salmongl: [20, 100, 'm'], striperfw: [10, 40, 'm'], whitebass: [5, 25, 'm'],
+  carp: [2, 10, 'b'], striper: [5, 40, 'm'], fluke: [10, 60, 'b'], seabass: [40, 120, 'b'], tautog: [15, 60, 'b'], albie: [0, 30, 't'], weakfish: [5, 30, 'm'],
+  scup: [15, 60, 'b'], snook: [2, 15, 'm'], bonefish: [1, 4, 'b'], permit: [2, 25, 'm'], mangrove: [5, 60, 'b'], calico: [10, 60, 'b'], yellowtail: [60, 200, 'm'],
+  calhalibut: [5, 40, 'b'], surfperch: [2, 10, 'b'], rockfish: [30, 150, 'b'], lingcod: [40, 200, 'b'], salmonpac: [20, 80, 'm'], pachalibut: [60, 300, 'b'], ulua: [5, 40, 'm'],
+};
+// structure that fish use when the water is moving, and structure they slide into when it isn't
+const HS_CURRENT_KINDS = ['ledge', 'jetty', 'bridge', 'trough', 'point', 'rapids', 'hump', 'dam'];
+const HS_SLACK_KINDS = ['hole', 'wreck', 'obstruction', 'reef', 'rock'];
+// which forecast waters count for each way of fishing
+function hsWaters(c) {
+  if (c.water !== 'ocean') return ['fresh', 'greatlakes'];
+  return { shore: ['inshore', 'surf'], surf: ['surf', 'inshore'], pier: ['surf', 'inshore', 'nearshore'], boat: ['inshore', 'nearshore', 'offshore'] }[c.from];
+}
+
+// ---- the forecast spot to borrow conditions from: the nearest saved spot to the map, else the selected one ----
+function hsSpot() {
+  const sel = spot(); if (!HS.map) return sel;
+  const ctr = HS.map.getCenter(); let best = null;
+  spots().filter(s => s.lat != null).forEach(s => { const d = distM(ctr.lat, ctr.lng, s.lat, s.lng); if (!best || d < best.d) best = { s, d }; });
+  return best && best.d < 40000 ? best.s : sel;
+}
+var HSC = { key: '', res: null };
+function hsCtx() {
+  const c0 = hsCfg(), spt = hsSpot(), t0 = midnight(HS.t || Date.now()), day = getDay(t0, spt), c = condAt(spt, t0);
+  const i = Math.max(0, Math.min(day.samples.length - 1, Math.round(((HS.t || Date.now()) - day.t0) / Engine.STEP))), smp = day.samples[i];
+  const ws = hsWaters(c0), k = [spt.id, t0, ws.join(), state.fly ? 1 : 0, JSON.stringify(c)].join('|');
+  if (HSC.key !== k) {
+    const pool = SPECIES.filter(s => ws.some(w => speciesFits(s, { ...spt, water: w })));
+    const opts = { fly: state.fly, usePatterns: state.settings.usePatterns, catches: state.catches, region: spotRegion(spt) };
+    HSC.res = pool.map(s => Engine.scoreSpecies(day, s, c, opts)); HSC.key = k;
+  }
+  const at = r => r.series[i] ? r.series[i].v : 0;
+  const ranked = HSC.res.slice().sort((a, b) => at(b) - at(a));
+  const r = (HS.sp && HS.sp !== 'auto' && HSC.res.find(x => x.sp.id === HS.sp)) || ranked[0];
+  const sf = safety({ ...spt, water: c0.from === 'boat' && c0.water === 'ocean' ? 'nearshore' : spt.water }, t0);
+  const current = c0.water === 'river' ? .7 : smp && smp.ts ? smp.cs : .3;
+  return { cfg: c0, spt, t0, day, i, smp, c, ranked, r, v: r ? at(r) * sf.f : 0, sf, current, at };
+}
+function hsDefaultTime() {
+  const today = midnight(Date.now()), d0 = state.day0 || today;
+  if (d0 === today) return Math.round(Date.now() / Engine.STEP) * Engine.STEP;
+  try { const x = hsCtxAt(d0 + 12 * Engine.HR); return x.r ? x.r.bestStart + Engine.STEP * 4 : d0 + 7 * Engine.HR; } catch (e) { return d0 + 7 * Engine.HR; }
+}
+function hsCtxAt(t) { const keep = HS.t; HS.t = t; try { return hsCtx(); } finally { HS.t = keep; } }
+
+// ---- how deep should the fish be right now? ----
+function hsDepthPlan(x) {
+  if (!x.r) return null;
+  const s = x.r.sp, [lo, hi, col] = HS_DEPTH[s.id] || (x.cfg.water === 'ocean' ? [4, 30, 'b'] : [3, 20, 'b']);
+  const why = []; let p = .5;
+  const lb = x.smp ? x.smp.lbin : 'Midday', sky = x.c.sky, wt = +x.c.wtemp, [, oLo, oHi] = s.temp;
+  if (lb === 'Dawn' || lb === 'Dusk') { p -= .3; why.push(`${lb === 'Dawn' ? 'first' : 'last'} light pulls fish up shallow to feed`); }
+  else if (lb === 'Night') { p -= .2; why.push('at night fish roam shallower'); }
+  else if ((lb === 'Midday' || lb === 'Morning' || lb === 'Afternoon') && (sky === 'sun' || sky === 'partly')) { p += lb === 'Midday' ? .3 : .15; why.push('bright sun pushes fish deeper and tight to cover'); }
+  else if (sky === 'overcast' || sky === 'rain') { p -= .12; why.push('cloud cover keeps fish shallower and roaming'); }
+  if (isFinite(wt) && wt) {
+    if (wt < oLo) { p += .25; why.push(`water is cool (${Math.round(wt)}°F) — fish slide to deeper, steadier water and bite slower`); }
+    else if (wt > oHi) { p += .25; why.push(`water is warm (${Math.round(wt)}°F) — fish drop to cooler, deeper water`); }
+    else why.push(`water temperature (${Math.round(wt)}°F) is in their comfort range — they’ll be active`);
+  }
+  if (x.c.clarity === 'clear') { p += .15; why.push('clear water: fish sit deeper and spook easily'); }
+  else if (x.c.clarity === 'muddy') { p -= .2; why.push('muddy water: fish hold shallow and close to cover'); }
+  if (x.c.pressure === 'ff' || x.c.pressure === 'f') { p -= .1; why.push('falling barometer — fish move up and feed'); }
+  else if (x.c.pressure === 'pf') { p += .2; why.push('after a front fish tuck tight to deep structure'); }
+  if (x.current > .6 && x.cfg.water !== 'lake') why.push('strong moving water — fish face into it on the down-current side of structure');
+  else if (x.current < .2 && x.smp && x.smp.ts) why.push('slack water — fish drift off the edges into the deeper spots');
+  p = Math.max(0, Math.min(1, p));
+  let mid = lo + p * (hi - lo), w = Math.max(3, (hi - lo) * .35);
+  if (x.cfg.from === 'surf') { mid = Math.min(mid, 10); w = Math.min(w, 5); }
+  let a = Math.max(0, mid - w / 2), b = mid + w / 2;
+  const r5 = v => v < 12 ? Math.round(v) : Math.round(v / 5) * 5; a = r5(a); b = Math.max(a + 2, r5(b));
+  const where = col === 't' ? 'near the surface' : col === 'm' ? 'suspended, often just off the bottom or over structure' : 'on or near the bottom';
+  return { a, b, col, where, why, sp: s };
+}
+
+// ---- how good is each hot spot at this time? ----
+function hsHeat(h, x, plan) {
+  if (!plan) return { heat: 0, fit: '' };
+  const W = HS_WEIGHT[x.cfg.from][h.kind] || 40; let f = W / 100, fit = '';
+  if (h.dlo != null && h.dhi != null) {
+    const gap = h.dhi < plan.a ? plan.a - h.dhi : h.dlo > plan.b ? h.dlo - plan.b : 0;
+    let df = Math.exp(-gap / Math.max(5, plan.b * .3)); if (plan.col === 't') df = .6 + .4 * df;
+    f *= df; fit = gap === 0 ? 'depth matches' : h.dhi < plan.a ? 'a bit shallow for now' : 'a bit deep for now';
+  } else f *= .85;
+  if (HS_CURRENT_KINDS.includes(h.kind)) f *= .8 + .4 * x.current;
+  if (HS_SLACK_KINDS.includes(h.kind)) f *= 1.1 - .25 * x.current;
+  const lb = x.smp ? x.smp.lbin : '';
+  if ((lb === 'Dawn' || lb === 'Dusk') && ['trough', 'point', 'beach', 'jetty', 'access'].includes(h.kind)) f *= 1.12;
+  if (lb === 'Night' && ['pier', 'bridge', 'dam'].includes(h.kind)) { f *= 1.15; fit += (fit ? ', ' : '') + 'lights and shadow lines draw fish at night'; }
+  const heat = Math.max(0, Math.min(100, x.v * (.3 + .8 * Math.min(1.15, f))));
+  return { heat, fit };
+}
+function heatColor(v) { return v >= 60 ? '#e0262b' : v >= 42 ? '#f07a1a' : v >= 25 ? '#d9a63a' : '#7d8a96'; }
+
+// ---- what to throw to reach that depth ----
+const HS_OZ = [1 / 16, 1 / 8, 3 / 16, 1 / 4, 3 / 8, 1 / 2, 5 / 8, 3 / 4, 1, 1.25, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10, 12, 16];
+function oz(v) {
+  const n = HS_OZ.reduce((a, b) => Math.abs(b - v) < Math.abs(a - v) ? b : a);
+  const fr = { 0.0625: '1/16', 0.125: '1/8', 0.1875: '3/16', 0.25: '1/4', 0.375: '3/8', 0.5: '1/2', 0.625: '5/8', 0.75: '3/4', 1.25: '1¼', 1.5: '1½', 2.5: '2½' }[n];
+  return (fr || String(n)) + ' oz';
+}
+function hsLures(x, plan, h) {
+  if (!plan) return [];
+  const s = plan.sp, salt = x.cfg.water === 'ocean', boat = x.cfg.from === 'boat';
+  let d = (plan.a + plan.b) / 2;
+  if (h && h.dhi != null && plan.col === 'b') d = Math.min(Math.max(d, h.dlo), h.dhi); // bottom fish: fish the bottom that's actually there
+  if (h && h.dhi != null) d = Math.min(d, h.dhi);
+  d = Math.max(1, Math.round(d));
+  const cf = 1 + .9 * x.current + (boat && +x.c.wind > 12 ? .2 : 0); // more weight in current and wind drift
+  const out = [], add = (name, detail) => out.push({ name, detail });
+  if (state.fly) {
+    if (d > 35) { add('Too deep for most fly lines', 'Fish the shallower edge of this spot, or try it at first light when fish come up.'); return out; }
+    const [line, ips] = d <= 3 ? ['Floating line', 0] : d <= 6 ? ['Intermediate line', 1.75] : d <= 15 ? ['Type 3 sinking line', 3.5] : ['Type 6 / T-14 sink tip', 6.5];
+    add(line, ips ? `Count about ${Math.round(d * 12 / ips)} seconds after the cast to reach ~${d} ft, then strip.` : `With a weighted fly, ${d <= 1.5 ? 'unweighted for the skinniest water' : 'let it settle a few seconds before stripping'}.`);
+    if (s.fly && s.fly.flies) add('Flies', s.fly.flies.slice(0, 3).join(', '));
+    return out;
+  }
+  const lowLight = x.smp && /Dawn|Dusk|Night/.test(x.smp.lbin);
+  if (plan.col === 't' || (lowLight && plan.a <= 4)) add(salt ? 'Topwater or popping cork' : 'Topwater', salt ? 'Walk-the-dog plug, popper, or a popping cork over a shrimp — fish are looking up.' : 'Popper, walking bait or buzzbait — fish are looking up.');
+  if (BAIT_FIRST[s.id] || (salt && plan.col === 'b' && !boat && x.cfg.from !== 'pier')) {
+    if (x.cfg.from === 'surf') { const w = +x.c.wind || 10; add('Surf bottom rig', `${w < 10 ? '2–3' : w < 18 ? '4' : '5–6'} oz pyramid${w >= 18 ? ' or sputnik' : ''} sinker on a double-drop rig; cast to the slough.`); }
+    else add(salt ? 'Bottom rig (bait)' : 'Bottom rig', `${oz(Math.max(.5, d / 12 * cf))} egg or bank sinker${salt ? ' on a fish-finder (Carolina) rig' : ''} — enough to hold the bottom in ${d} ft${x.current > .6 ? ' with this current' : ''}.`);
+  }
+  if (d > 40 && boat) add('Vertical / butterfly jig', `About ${Math.round(d * cf * .9 / 10) * 10} g (${oz(d * cf * .9 / 28.35)}) to stay straight under the boat in ${d} ft. Drop to the bottom, then work up 10–20 ft.`);
+  else if (salt) add('Bucktail or jig head + soft plastic', `${oz(Math.max(1 / 8, d / 40 * cf))} to reach ${d} ft${x.current > .6 ? ' in this current' : ''}. If you can’t feel bottom, go one size heavier.`);
+  else {
+    const rig = d <= 6 ? ['Weightless or 1/16 oz Texas rig / wacky worm', 'Slow fall around shallow cover.'] : d <= 12 ? [`${oz(d <= 9 ? 1 / 8 : 3 / 16)} Texas rig`, 'Pitch to cover and edges.'] : d <= 20 ? ['3/8–1/2 oz Carolina rig or football jig', `Drag it along the ${d} ft contour.`] : [`${oz(d <= 30 ? 3 / 8 : 1 / 2)} drop shot or ${oz(d <= 30 ? 1 / 2 : 3 / 4)} jig`, `Fish it vertically or drag it slowly at ${d} ft.`];
+    add(rig[0], rig[1]);
+  }
+  // diving plugs: cast, or troll with a snap weight (the 50/50 rule: ~10 ft deeper per ounce, 50 ft lead + 50 ft behind)
+  if (plan.col !== 't' && d <= 16) add(salt ? 'Diving plug' : 'Crankbait', d <= 3 ? (salt ? 'Shallow-running twitchbait' : 'Square-bill (1–3 ft)') + ' along the edge.' : d <= 6 ? `Shallow diver rated 4–6 ft${salt ? ' or a suspending twitchbait' : ''}.` : d <= 10 ? 'Medium diver rated 8–10 ft.' : 'Deep diver rated 12–16 ft; use lighter line to get the full depth.');
+  else if (d <= 60 && (plan.col === 'm' || (!salt && boat))) { const extra = Math.max(1, Math.ceil((d - 15) / 10)); add('Troll a diver + snap weight', `15 ft diving plug with a ${extra} oz snap weight: 50 ft of line out, clip the weight on, let out 50 ft more ≈ ${d} ft at about 2 mph.`); }
+  return out.slice(0, 4);
+}
+function hsColorChips(x, plan) {
+  try { const p = colorPicks(plan.sp, x.spt, HS.t, x.c); return p.list.slice(0, 3).map(s => `<span class="cchip"><i style="background:${/chartreuse/i.test(s) ? '#c7e83a' : /black|dark/i.test(s) ? '#222' : /gold|copper|root/i.test(s) ? '#b9802f' : /pink/i.test(s) ? '#f08fb0' : /white|pearl|silver|glow|clear/i.test(s) ? '#eef0f0' : /green|olive|watermelon/i.test(s) ? '#6b7b3a' : /tan|natural|shrimp/i.test(s) ? '#d7b98c' : /purple/i.test(s) ? '#5a3a7a' : /orange|craw|fire/i.test(s) ? '#e0782f' : '#8aa'}"></i>${esc(s)}</span>`).join(''); } catch (e) { return ''; }
+}
+
+// ---- the "fish it now" panel above the map: controls (built once) + a live part that follows the slider ----
+function hsNowHtml() {
+  if (!HS.t || midnight(HS.t) !== (state.day0 || midnight(Date.now()))) HS.t = hsDefaultTime();
+  let x; try { x = hsCtx(); } catch (e) { return ''; }
+  const opts = x.ranked.slice(0, 40).map(r => `<option value="${r.sp.id}"${HS.sp === r.sp.id ? ' selected' : ''}>${esc(r.sp.name)}</option>`).join('');
+  const isToday = x.t0 === midnight(Date.now());
+  return `<div class="hsnow">
+   <div class="row" style="gap:8px;align-items:center"><select id="hsSp" style="flex:1"><option value="auto"${!HS.sp || HS.sp === 'auto' ? ' selected' : ''}>Best bet (changes with the time)</option>${opts}</select></div>
+   <div class="row" style="gap:8px;align-items:center;margin-top:8px"><span class="small muted" style="flex:0 0 auto">${isToday ? 'Today' : new Date(x.t0 + 43200e3).toLocaleDateString([], { weekday: 'short' })}</span>
+    <input type="range" id="hsT" min="0" max="${x.day.samples.length - 1}" value="${x.i}" style="flex:1">
+    ${isToday ? '<button class="btn sm ghost" data-hsnow="1" style="flex:0 0 auto">Now</button>' : ''}<button class="btn sm ghost" data-hsbest="1" style="flex:0 0 auto">Best time</button></div>
+   <div id="hsNowDyn">${hsNowDyn()}</div></div>`;
+}
+function hsNowDyn() {
+  let x; try { x = hsCtx(); } catch (e) { return ''; }
+  const plan = hsDepthPlan(x); HS.plan = plan; HS.x = x;
+  const lb = x.smp ? x.smp.lbin : '', tide = x.smp && x.smp.ts ? Engine.stageLabel(x.smp.ts).toLowerCase() + ' tide' : '';
+  const bits = [lb && ({ Dawn: 'first light', Dusk: 'last light' }[lb] || lb.toLowerCase()), tide, x.c.wtemp ? `water ${Math.round(+x.c.wtemp)}°F` : '', x.c.clarity && x.c.clarity + ' water', x.c.wind != null ? `wind ${x.c.windDir != null ? compass(x.c.windDir) + ' ' : ''}${Math.round(+x.c.wind)} mph` : '', { ff: 'barometer falling fast', f: 'barometer falling', r: 'barometer rising', pf: 'post-front', s: 'steady barometer' }[x.c.pressure]].filter(Boolean);
+  return `<div class="row" style="gap:8px;align-items:center;margin-top:6px"><b style="font-size:17px">${fmtT(HS.t)}</b><span class="score s${Engine.rating(x.v)[1]}" title="Bite score at this time">${Math.round(x.v)}</span><span class="small">${x.r ? esc(x.r.sp.name) : ''} · ${Engine.rating(x.v)[0].toLowerCase()} bite</span></div>
+   <div class="small muted" style="margin-top:2px">${esc(bits.join(' · '))} — conditions from ${esc(x.spt.name)}${x.sf.why ? ` · <b style="color:var(--bad)">${esc(x.sf.why)}</b>` : ''}</div>
+   ${plan ? `<div class="hstarget"><div><b>🎯 Fish ${plan.a}–${plan.b} ft</b>, ${esc(plan.where)}</div><div class="small muted">${esc(plan.why.slice(0, 3).join('; '))}.</div>
+    <div class="cchips" style="margin-top:4px">${hsColorChips(x, plan)}</div></div>` : ''}`;
+}
+// recolor the numbers, re-rank the "hot now" list and update the panel without rebuilding the map
+function hsReheat(full) {
+  if (!HS.list.length) { if (full) hsPanel(); return; }
+  if (full) hsPanel();
+  const x = HS.x, plan = HS.plan; if (!x) return;
+  HS.list.forEach(h => Object.assign(h, hsHeat(h, x, plan)));
+  hsDrawStatic(); const el = $('#hsList'); if (el) el.innerHTML = hsListHtml();
+}
+function hsPanel() { const el = $('#hsNowDyn'); if (el) el.innerHTML = hsNowDyn(); }
+function hsSetTime(t) { HS.t = t; const x = HS.x, el = $('#hsT'); if (x && el) el.value = Math.max(0, Math.min(x.day.samples.length - 1, Math.round((t - x.day.t0) / Engine.STEP))); hsReheat(true); }
+
+document.addEventListener('input', e => {
+  if (e.target.id !== 'hsT' || !HS.x) return;
+  const s = HS.x.day.samples[+e.target.value]; if (!s) return;
+  HS.t = s.t; clearTimeout(HS._tt); HS._tt = setTimeout(() => hsReheat(true), 60);
+});
+document.addEventListener('change', e => { if (e.target.id === 'hsSp') { HS.sp = e.target.value; hsReheat(true); } });
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-hsnow],[data-hsbest]'); if (!t) return; e.preventDefault();
+  if (t.dataset.hsnow) return hsSetTime(Math.round(Date.now() / Engine.STEP) * Engine.STEP);
+  const x = HS.x; if (!x || !x.r) return;
+  const w = Engine.windows(x.r, x.day, 3).sort((a, b) => b.peak - a.peak)[0]; hsSetTime(w ? w.pk : x.r.bestStart);
 });
 
 /* First-time tips: a short step-by-step walkthrough that dims the screen, highlights one thing at a time and points at it.

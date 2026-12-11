@@ -69,6 +69,7 @@ function viewHotspots() {
   return `<div class="card mapcard"><h2 style="margin:2px 2px 8px">Hot spots</h2>
    <div class="hsrow"><span class="small muted">Fishing from</span>${seg('from', HS.FROM, c.from)}</div>
    <div class="hsrow"><span class="small muted">Water</span>${seg('water', HS.WATER, c.water)}</div>
+   <div id="hsNow">${hsNowHtml()}</div>
    <div class="row maptools" style="margin-top:6px">${chk('chart', 'Chart depths')}${chk('contours', 'Contour lines')}${chk('shade', 'Depth shading')}${chk('wrecks', 'Wrecks & reefs')}${chk('wpts', 'Waypoints')}</div>
    <div id="hsSlot">${MAP.failed ? '<div class="small muted" style="padding:20px">The map couldn’t load — check your connection.</div>' : MAP.loaded ? '' : '<div class="small muted" style="padding:20px">Loading map…</div>'}</div>
    <div class="row" style="margin-top:8px;gap:8px"><button class="btn" data-hsfind="1">🔎 Find hot spots in view</button><button class="btn ghost" data-hsme="1" style="flex:0 0 auto;width:auto">📍 Mark my spot</button></div>
@@ -79,14 +80,22 @@ function viewHotspots() {
 }
 function hsListHtml() {
   if (!HS.list.length) return '';
-  return `<div class="card"><h2>Hot spots in view</h2><div class="small muted" style="margin-bottom:6px">Ranked for ${esc(HS.FROM.find(x => x[0] === hsCfg().from)[1].toLowerCase())} fishing. Tap a number on the map or a row here.</div>
-   ${HS.list.map((h, i) => { const k = HS_KIND[h.kind];
-    return `<div class="hsitem${HS.open === i ? ' on' : ''}" data-hsopen="${i}"><div class="hsnum">${i + 1}</div><div style="flex:1;min-width:0">
-      <b>${k.icon} ${esc(h.name || k.name)}</b>${h.depth ? ` <span class="small muted">· ${esc(h.depth)}</span>` : ''}
+  const x = HS.x, plan = HS.plan, order = HS.list.map((h, i) => i).sort((a, b) => (HS.list[b].heat || 0) - (HS.list[a].heat || 0));
+  const top = order.slice(0, 3).filter(i => (HS.list[i].heat || 0) >= 25).map(i => '#' + (i + 1));
+  return `<div class="card"><h2>Hot spots at ${fmtT(HS.t)}</h2><div class="small muted" style="margin-bottom:6px">${top.length ? `Hottest now: <b>${top.join(', ')}</b>. ` : 'Nothing is really firing at this time — try the Best time button. '}Ranked for ${esc(HS.FROM.find(z => z[0] === hsCfg().from)[1].toLowerCase())} fishing${plan ? ` for ${esc(plan.sp.name.toLowerCase())}` : ''}. Slide the time and the colors change.</div>
+   ${order.map(i => { const h = HS.list[i], k = HS_KIND[h.kind], v = Math.round(h.heat || 0);
+    return `<div class="hsitem${HS.open === i ? ' on' : ''}" data-hsopen="${i}"><div class="hsnum" style="background:${heatColor(v)}">${i + 1}</div><div style="flex:1;min-width:0">
+      <div class="hrow"><b style="flex:1">${k.icon} ${esc(h.name || k.name)}</b><span class="hsheat" style="color:${heatColor(v)}">${v >= 60 ? '🔥 ' : ''}${v}</span></div>
+      <div class="small muted">${h.depth ? esc(h.depth) : ''}${h.fit ? (h.depth ? ' · ' : '') + esc(h.fit) : ''}</div>
       <div class="gps">${gpsText(h.lat, h.lng)}</div>
-      ${HS.open === i ? `<div class="small" style="margin-top:4px">${esc(h.note ? h.note + ' ' : '')}${k.tip}</div>
-       <div class="row" style="margin-top:8px;gap:6px;flex-wrap:wrap"><button class="btn sm" data-hswpt="${i}">★ Save waypoint</button><button class="btn sm ghost" data-hscopy="${h.lat},${h.lng}">Copy GPS</button><a class="btn sm ghost" href="https://www.google.com/maps/dir/?api=1&destination=${h.lat},${h.lng}" target="_blank" rel="noopener">Navigate</a></div>` : ''}
+      ${HS.open === i ? hsDetail(h, x, plan) : ''}
      </div></div>`; }).join('')}</div>`;
+}
+function hsDetail(h, x, plan) {
+  const k = HS_KIND[h.kind], lures = x && plan ? hsLures(x, plan, h) : [];
+  return `<div class="small" style="margin-top:6px">${esc(h.note ? h.note + ' ' : '')}${k.tip}</div>
+   ${lures.length ? `<div class="hslures"><div class="small"><b>What to throw at ${fmtT(HS.t)}</b>${plan ? ` <span class="muted">(${esc(plan.sp.name.toLowerCase())}, ${plan.a}–${plan.b} ft)</span>` : ''}</div>${lures.map(l => `<div class="small"><b>${esc(l.name)}</b> — ${esc(l.detail)}</div>`).join('')}<div class="cchips" style="margin-top:4px">${hsColorChips(x, plan)}</div></div>` : ''}
+   <div class="row" style="margin-top:8px;gap:6px;flex-wrap:wrap"><button class="btn sm" data-hswpt="${HS.list.indexOf(h)}">★ Save waypoint</button><button class="btn sm ghost" data-hscopy="${h.lat},${h.lng}">Copy GPS</button><a class="btn sm ghost" href="https://www.google.com/maps/dir/?api=1&destination=${h.lat},${h.lng}" target="_blank" rel="noopener">Navigate</a></div>`;
 }
 function hsWptCard() {
   const w = hsWpts();
@@ -120,7 +129,7 @@ function mountHotspots() {
     L.control.scale({ imperial: true, metric: false }).addTo(m);
     HS.enc = new (HSEnc())('', { maxZoom: 18, opacity: .9, attribution: 'NOAA ENC — not for navigation' });
     m.on('click', e => hsTap(e.latlng.lat, e.latlng.lng));
-    m.on('moveend', () => { clearTimeout(HS._mv); HS._mv = setTimeout(hsRefresh, 450); });
+    m.on('moveend', () => { clearTimeout(HS._mv); HS._mv = setTimeout(() => { hsRefresh(); hsReheat(true); }, 450); });
     const sp = spot(); m.setView(sp && sp.lat != null ? [sp.lat, sp.lng] : [30.33, -81.4], 12);
   } else slot.appendChild(HS.el);
   setTimeout(() => { if (HS.map) { HS.map.invalidateSize(); hsDrawStatic(); hsRefresh(); } }, 50);
@@ -131,7 +140,7 @@ function hsDrawStatic() {
   const m = HS.map; if (!m) return; const c = hsCfg();
   if (c.show.chart && !m.hasLayer(HS.enc)) HS.enc.addTo(m); else if (!c.show.chart && m.hasLayer(HS.enc)) m.removeLayer(HS.enc);
   const g = L.layerGroup();
-  HS.list.forEach((h, i) => L.marker([h.lat, h.lng], { icon: L.divIcon({ html: `<div class="hsnum map">${i + 1}</div>`, className: 'mpinwrap', iconSize: [26, 26], iconAnchor: [13, 13] }), zIndexOffset: 500 - i })
+  HS.list.forEach((h, i) => L.marker([h.lat, h.lng], { icon: L.divIcon({ html: `<div class="hsnum map${(h.heat || 0) >= 60 ? ' hot' : ''}" style="background:${heatColor(h.heat || 0)}">${i + 1}</div>`, className: 'mpinwrap', iconSize: [26, 26], iconAnchor: [13, 13] }), zIndexOffset: 500 - i })
     .on('click', ev => { L.DomEvent.stopPropagation(ev); hsOpen(i, false); }).addTo(g));
   hsLayer('hot', g);
   if (c.show.wpts) {
@@ -251,7 +260,7 @@ async function hsWrecks() {
     const name = a.vesslterms || a.objnam || a.name || a.vessel_name || '';
     const dep = a.depth ?? a.valsou ?? a.sounding; const d = dep != null && isFinite(+dep) && +dep > 0 ? `${Math.round(+dep * (/meter/i.test(txt) || a.valsou != null ? 3.28084 : 1))} ft over it` : '';
     const kind = f.src >= 10 ? 'wreck' : 'obstruction';
-    out.push({ lat, lng, kind, name: (/fish ?haven/i.test(txt) ? 'Fish haven / artificial reef' : name ? 'Wreck: ' + name : HS_KIND[kind].name), depth: d });
+    out.push({ lat, lng, kind, dtop: d ? parseInt(d) : null, name: (/fish ?haven/i.test(txt) ? 'Fish haven / artificial reef' : name ? 'Wreck: ' + name : HS_KIND[kind].name), depth: d });
   }
   if (out.length) lsSet(k, out); return out;
 }
@@ -293,9 +302,9 @@ function hsBottom(g, from) {
     const d = -ft(v), gx = (gAt(g, i, j + 1) - gAt(g, i, j - 1)) / 2, gy = (gAt(g, i + 1, j) - gAt(g, i - 1, j)) / 2;
     const slope = ft(Math.hypot(gx, gy)) / (dist / 30.48); // feet of drop per 100 ft
     const [lat, lng] = gLL(g, i, j), lo = -ft(Math.max(...nb)), hi = -ft(Math.min(...nb));
-        if (nb.every(x => x < v) && hi - d >= Math.max(3, d * .12)) out.push({ lat, lng, kind: 'hump', s: Math.min(1, 2 * (hi - d) / Math.max(d, 5)), depth: `tops ~${Math.round(d)} ft in ${Math.round(hi)} ft` });
-    else if (nb.every(x => x > v) && d - lo >= Math.max(3, d * .12)) out.push({ lat, lng, kind: from === 'surf' && sd <= 150 ? 'trough' : 'hole', s: Math.min(1, 2 * (d - lo) / Math.max(d, 5)), depth: `~${Math.round(d)} ft, ${Math.round(lo)} ft around it` });
-    else if (slope >= (d < 30 ? 1.2 : .6)) out.push({ lat, lng, kind: from === 'surf' && sd <= 150 ? 'trough' : 'ledge', s: Math.min(1, slope / 6), depth: `${Math.round(lo)}–${Math.round(hi)} ft` });
+        if (nb.every(x => x < v) && hi - d >= Math.max(3, d * .12)) out.push({ lat, lng, kind: 'hump', dlo: d, dhi: hi, s: Math.min(1, 2 * (hi - d) / Math.max(d, 5)), depth: `tops ~${Math.round(d)} ft in ${Math.round(hi)} ft` });
+    else if (nb.every(x => x > v) && d - lo >= Math.max(3, d * .12)) out.push({ lat, lng, kind: from === 'surf' && sd <= 150 ? 'trough' : 'hole', dlo: lo, dhi: d, s: Math.min(1, 2 * (d - lo) / Math.max(d, 5)), depth: `~${Math.round(d)} ft, ${Math.round(lo)} ft around it` });
+    else if (slope >= (d < 30 ? 1.2 : .6)) out.push({ lat, lng, kind: from === 'surf' && sd <= 150 ? 'trough' : 'ledge', dlo: lo, dhi: hi, s: Math.min(1, slope / 6), depth: `${Math.round(lo)}–${Math.round(hi)} ft` });
   }
   // strongest first, then keep them spread out
   out.sort((a, b) => b.s - a.s); const keep = [];
@@ -331,7 +340,14 @@ async function hsFind() {
       if (keep.some(k => distM(k.lat, k.lng, p.lat, p.lng) < 120)) continue;
       keep.push(p); seen[p.kind] = (seen[p.kind] || 0) + 1;
     }
-    HS.list = keep; HS.open = null;
+    // depth at structure that came without one (jetties, piers, wrecks…) from the depth model
+    const need = keep.filter(p => p.dhi == null);
+    if (need.length && (c.water === 'ocean' || c.from === 'boat')) {
+      try { const v = await hsSamples(need.map(p => [p.lng, p.lat])); need.forEach((p, i) => { if (v[i] != null && v[i] < 0) { const bot = Math.round(ft(-v[i])); p.dhi = bot; p.dlo = p.dtop != null ? Math.min(p.dtop, bot) : Math.max(0, bot - 6); if (!p.depth) p.depth = `~${bot} ft`; } }); } catch (e) { }
+    }
+    HS.list = keep; HS.open = null; hsPanel();
+    if (HS.x) keep.forEach(h => Object.assign(h, hsHeat(h, HS.x, HS.plan)));
+    keep.sort((a, b) => (b.heat || 0) - (a.heat || 0));
     if (!keep.length) hsMsg(HS.osmDown ? 'The structure map server is busy right now — try again in a few minutes.' : c.water === 'ocean' ? 'Nothing stood out in this view. Try zooming out a little or moving along the shoreline.' : 'No mapped structure here yet. Turn on <b>Chart depths</b> and tap the map for depths, and drop your own waypoints as you find fish.');
     else { let best = ''; try { const w = weekCell(spot(), midnight(Date.now())); if (w && w.best) best = ` Best bet today: ${esc(w.best.sp.name)}.`; } catch (e) { } hsMsg(`${keep.length} hot spots found — numbered best first.${best}${HS.osmDown ? ' (The piers/jetties/structure server is busy — bottom features only for now. Try again later.)' : ''}`); }
     hsDrawStatic(); $('#hsList').innerHTML = hsListHtml();
@@ -368,7 +384,7 @@ document.addEventListener('click', e => {
   if (t.tagName === 'A') return;
   e.preventDefault();
   if (d.hsfrom || d.hswater) {
-    const prev = hsCfg(); hsSet(d.hsfrom ? { from: d.hsfrom } : { water: d.hswater }); HS.list = []; HS.msg = '';
+    const prev = hsCfg(); hsSet(d.hsfrom ? { from: d.hsfrom } : { water: d.hswater }); HS.list = []; HS.msg = ''; HS.sp = 'auto';
     if (d.hswater && HS.map && (d.hswater === 'ocean') !== (prev.water === 'ocean')) { Object.values(HS.bases).forEach(l => HS.map.removeLayer(l)); (d.hswater === 'ocean' ? HS.bases['Fishing chart'] : HS.bases['Satellite']).addTo(HS.map); }
     return hsRerender();
   }

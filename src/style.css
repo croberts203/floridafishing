@@ -176,3 +176,10 @@ img.fphoto{object-fit:cover;border-radius:8px;display:block;flex:none;background
 .hsclab{display:inline-block;font:700 10px system-ui;color:#6b3f0c;background:rgba(255,255,255,.75);border-radius:4px;padding:0 3px}
 .hsshade{image-rendering:auto}
 .col{display:flex;flex-direction:column}
+.hsnow{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:9px 10px;margin:8px 0 4px}
+.hsnow input[type=range]{padding:0;accent-color:var(--accent)}
+.hstarget{margin-top:8px;padding-top:7px;border-top:1px dashed var(--line)}
+.hsnum.hot{box-shadow:0 0 0 3px rgba(224,38,43,.35),0 0 12px 4px rgba(255,90,40,.75);animation:hspulse 1.6s ease-in-out infinite}
+@keyframes hspulse{50%{box-shadow:0 0 0 5px rgba(224,38,43,.2),0 0 18px 7px rgba(255,90,40,.55)}}
+.hsheat{font:800 14px system-ui}
+.hslures{margin-top:8px;padding:8px;border-radius:10px;background:rgba(63,208,181,.08);border:1px solid var(--line)}.hslures .small{margin-top:3px}
