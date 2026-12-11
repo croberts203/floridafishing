@@ -9,7 +9,9 @@ var HS = {
 const HS_DEM = 'https://gis.ngdc.noaa.gov/arcgis/rest/services/DEM_mosaics/DEM_all/ImageServer/getSamples';
 const HS_WRECKS = 'https://wrecks.nauticalcharts.noaa.gov/arcgis/rest/services/public_wrecks/Wrecks_And_Obstructions/MapServer/';
 const HS_ENC = 'https://gis.charttools.noaa.gov/arcgis/rest/services/MCS/NOAAChartDisplay/MapServer/exts/MaritimeChartService/MapServer/export';
-const HS_OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
+const HS_OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
+// fetch with a time limit so one slow server can't stall the search
+function hsFetch(url, opt, ms) { const ac = new AbortController(), t = setTimeout(() => ac.abort(), ms || 15000); return fetch(url, { ...(opt || {}), signal: ac.signal }).finally(() => clearTimeout(t)); }
 
 function hsCfg() {
   const s = state.settings.hs || {};
@@ -142,7 +144,7 @@ function hsDrawStatic() {
 // re-sample depths for the view (contours + shading) and reload wrecks when the map moves
 async function hsRefresh() {
   const m = HS.map; if (!m || state.tab !== 'hot') return; const c = hsCfg();
-  if (c.show.wrecks && c.water === 'ocean' && m.getZoom() >= 10) hsWrecks().then(list => { if (!hsCfg().show.wrecks) return; const g = L.layerGroup(); list.forEach(w => L.marker([w.lat, w.lng], { icon: L.divIcon({ html: `<div class="hswk">${HS_KIND[w.kind].icon}</div>`, className: 'mpinwrap', iconSize: [22, 22], iconAnchor: [11, 11] }) }).bindPopup(`<b>${esc(w.name)}</b>${w.depth ? `<br>${esc(w.depth)}` : ''}<br><span class="gps">${gpsText(w.lat, w.lng)}</span><br><span class="small">NOAA wrecks &amp; obstructions</span>`).addTo(g)); hsLayer('wrecks', g); }).catch(() => { });
+  if (c.show.wrecks && m.getZoom() >= 10) Promise.all([c.water === 'ocean' ? hsWrecks().catch(() => []) : [], hsOsm('boat', c.water).catch(() => [])]).then(([a, b]) => a.concat(b.filter(p => /wreck|obstruction|reef|rock/.test(p.kind)).map(p => ({ ...p, name: p.name || HS_KIND[p.kind].name })))).then(list => { if (!hsCfg().show.wrecks) return; const g = L.layerGroup(); list.forEach(w => L.marker([w.lat, w.lng], { icon: L.divIcon({ html: `<div class="hswk">${HS_KIND[w.kind].icon}</div>`, className: 'mpinwrap', iconSize: [22, 22], iconAnchor: [11, 11] }) }).bindPopup(`<b>${esc(w.name)}</b>${w.depth ? `<br>${esc(w.depth)}` : ''}<br><span class="gps">${gpsText(w.lat, w.lng)}</span>`).addTo(g)); hsLayer('wrecks', g); }).catch(() => { });
   else hsLayer('wrecks', null);
   if (!(c.show.contours || c.show.shade) || m.getZoom() < 9) { hsLayer('contours', null); hsLayer('shade', null); return; }
   try { const g = await hsGrid(); if (g && HS.map) hsDrawDepth(g); } catch (e) { hsLayer('contours', null); hsLayer('shade', null); }
@@ -151,7 +153,7 @@ async function hsRefresh() {
 // ---- NOAA NCEI depth model: sample a grid over the view ----
 async function hsSamples(pts) {
   const body = new URLSearchParams({ geometry: JSON.stringify({ points: pts, spatialReference: { wkid: 4326 } }), geometryType: 'esriGeometryMultipoint', returnFirstValueOnly: 'true', interpolation: 'RSP_BilinearInterpolation', f: 'json' });
-  const r = await fetch(HS_DEM, { method: 'POST', body }); if (!r.ok) throw new Error('depth');
+  const r = await hsFetch(HS_DEM, { method: 'POST', body }, 20000); if (!r.ok) throw new Error('depth');
   const j = await r.json(); if (!j.samples) throw new Error('depth');
   const out = new Array(pts.length).fill(null);
   j.samples.forEach(s => { const v = parseFloat(s.value); if (isFinite(v) && s.locationId != null) out[s.locationId] = v; });
@@ -240,7 +242,7 @@ function hsMsg(h) { HS.msg = h; const el = $('#hsMsg'); if (el) el.innerHTML = h
 async function hsWrecks() {
   const b = HS.map.getBounds(), env = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()].map(v => v.toFixed(4)).join(','), k = 'ff.wk.' + env;
   const saved = lsGet(k, null); if (saved) return saved;
-  const q = id => fetch(`${HS_WRECKS}${id}/query?where=1%3D1&geometry=${env}&geometryType=esriGeometryEnvelope&inSR=4326&outSR=4326&spatialRel=esriSpatialRelIntersects&outFields=*&returnGeometry=true&resultRecordCount=300&f=json`).then(r => r.json()).then(j => (j.features || []).map(f => ({ a: f.attributes || {}, g: f.geometry || {}, src: id }))).catch(() => []);
+  const q = id => hsFetch(`${HS_WRECKS}${id}/query?where=1%3D1&geometry=${env}&geometryType=esriGeometryEnvelope&inSR=4326&outSR=4326&spatialRel=esriSpatialRelIntersects&outFields=*&returnGeometry=true&resultRecordCount=300&f=json`, null, 10000).then(r => r.json()).then(j => (j.features || []).map(f => ({ a: f.attributes || {}, g: f.geometry || {}, src: id }))).catch(() => []);
   const all = (await Promise.all([11, 12, 6, 7].map(q))).flat(), out = [];
   for (const f of all) {
     const lat = f.g.y, lng = f.g.x; if (lat == null || out.some(o => distM(o.lat, o.lng, lat, lng) < 40)) continue;
@@ -251,7 +253,7 @@ async function hsWrecks() {
     const kind = f.src >= 10 ? 'wreck' : 'obstruction';
     out.push({ lat, lng, kind, name: (/fish ?haven/i.test(txt) ? 'Fish haven / artificial reef' : name ? 'Wreck: ' + name : HS_KIND[kind].name), depth: d });
   }
-  lsSet(k, out); return out;
+  if (out.length) lsSet(k, out); return out;
 }
 
 // ---- OpenStreetMap structure for the way you fish ----
@@ -263,8 +265,8 @@ async function hsOsm(from, water) {
   const query = `[out:json][timeout:25];(${q.join(';')};);out center tags 250;`, k = 'ff.osm.' + water + from + bb;
   const saved = lsGet(k, null); if (saved && saved.t > Date.now() - 14 * 864e5) return saved.list;
   let j = null;
-  for (const host of HS_OVERPASS) { try { const r = await fetch(host + '?data=' + encodeURIComponent(query)); if (r.ok) { j = await r.json(); break; } } catch (e) { } }
-  if (!j) return [];
+  for (const host of HS_OVERPASS) { try { const r = await hsFetch(host + '?data=' + encodeURIComponent(query), null, 15000); if (r.ok) { const x = await r.json(); if (x && Array.isArray(x.elements) && !/error/i.test(x.remark || '')) { j = x; break; } } } catch (e) { } }
+  if (!j) throw new Error('osm');
   const list = (j.elements || []).map(el => {
     const t = el.tags || {}, lat = el.lat ?? (el.center || {}).lat, lng = el.lon ?? (el.center || {}).lon; if (lat == null) return null;
     if (t.access === 'private' || t.access === 'no') return null;
@@ -274,7 +276,7 @@ async function hsOsm(from, water) {
       : t.natural === 'cape' || t.natural === 'peninsula' || t.place === 'islet' ? 'point' : t.natural === 'beach' ? 'beach' : 'access';
     return { lat, lng, kind, name: t.name ? `${HS_KIND[kind].name}: ${t.name}` : '' };
   }).filter(Boolean);
-  lsSet(k, { t: Date.now(), list }); return list;
+  if (list.length) lsSet(k, { t: Date.now(), list }); return list;
 }
 
 // ---- bottom structure from the depth grid: ledges, humps, holes, surf troughs ----
@@ -308,23 +310,29 @@ function hsBottom(g, from) {
 async function hsFind() {
   const m = HS.map; if (!m || HS.busy) return;
   if (m.getZoom() < 10) return hsMsg('Zoom in closer to the water you’ll fish (about 10 miles across or less), then try again.');
-  const c = hsCfg(); HS.busy = true; hsMsg('Reading the bottom and looking for structure…');
+  const c = hsCfg(); HS.busy = true; HS.osmDown = false; hsMsg('Reading the bottom and looking for structure…');
   try {
     const [g, osm, wk] = await Promise.all([
       (c.water === 'ocean' || c.from === 'boat') ? hsGrid().catch(() => null) : Promise.resolve(null),
-      hsOsm(c.from, c.water).catch(() => []),
+      hsOsm(c.from, c.water).catch(() => { HS.osmDown = true; return []; }),
       c.water === 'ocean' && c.from === 'boat' ? hsWrecks().catch(() => []) : Promise.resolve([]),
     ]);
     const bottom = g ? hsBottom(g, c.from) : [], W = HS_WEIGHT[c.from];
     let cands = [...bottom.map(p => ({ ...p, w: (W[p.kind] || 40) + Math.min(20, 20 * p.s) })), ...osm.map(p => ({ ...p, w: W[p.kind] || 30 })), ...wk.map(p => ({ ...p, w: W[p.kind] || 30 }))];
     // structure next to a drop-off or hole is better (Top Spot's best numbers are where two things meet)
     cands.forEach(p => { if (bottom.some(q => q !== p && distM(p.lat, p.lng, q.lat, q.lng) < 300)) p.w += 10; });
-    cands.sort((a, b) => b.w - a.w);
-    const keep = [];
-    for (const p of cands) { if (keep.length >= 15) break; if (!keep.some(k => distM(k.lat, k.lng, p.lat, p.lng) < 120)) keep.push(p); }
+    // pick best first, but each repeat of the same kind counts a little less so the list mixes humps, ledges, wrecks, jetties…
+    const keep = [], seen = {}, pool = cands.slice();
+    while (keep.length < 15 && pool.length) {
+      let bi = -1, bv = -1e9;
+      pool.forEach((p, i) => { const v = p.w - 9 * (seen[p.kind] || 0); if (v > bv) { bv = v; bi = i; } });
+      const p = pool.splice(bi, 1)[0];
+      if (keep.some(k => distM(k.lat, k.lng, p.lat, p.lng) < 120)) continue;
+      keep.push(p); seen[p.kind] = (seen[p.kind] || 0) + 1;
+    }
     HS.list = keep; HS.open = null;
-    if (!keep.length) hsMsg(c.water === 'ocean' ? 'Nothing stood out in this view. Try zooming out a little or moving along the shoreline.' : 'No mapped structure here yet. Turn on <b>Chart depths</b> and tap the map for depths, and drop your own waypoints as you find fish.');
-    else { let best = ''; try { const w = weekCell(spot(), midnight(Date.now())); if (w && w.best) best = ` Best bet today: ${esc(w.best.sp.name)}.`; } catch (e) { } hsMsg(`${keep.length} hot spots found — numbered best first.${best}`); }
+    if (!keep.length) hsMsg(HS.osmDown ? 'The structure map server is busy right now — try again in a few minutes.' : c.water === 'ocean' ? 'Nothing stood out in this view. Try zooming out a little or moving along the shoreline.' : 'No mapped structure here yet. Turn on <b>Chart depths</b> and tap the map for depths, and drop your own waypoints as you find fish.');
+    else { let best = ''; try { const w = weekCell(spot(), midnight(Date.now())); if (w && w.best) best = ` Best bet today: ${esc(w.best.sp.name)}.`; } catch (e) { } hsMsg(`${keep.length} hot spots found — numbered best first.${best}${HS.osmDown ? ' (The piers/jetties/structure server is busy — bottom features only for now. Try again later.)' : ''}`); }
     hsDrawStatic(); $('#hsList').innerHTML = hsListHtml();
     if (window.Stats) Stats.track('hotspots_find');
   } finally { HS.busy = false; }
