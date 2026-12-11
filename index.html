@@ -4559,7 +4559,14 @@ function hsWhoBites(h, x) {
   }).sort((a, b) => x.at(HSC.res.find(r => r.sp === b)) - x.at(HSC.res.find(r => r.sp === a))).slice(0, 5);
   return list.map(s => { const m = hsMonths(s, x.spt); return `<b>${esc(s.name)}</b>${m ? ` <span class="muted">(${m})</span>` : ''}`; }).join(' · ');
 }
-{ const base = hsDetail; hsDetail = function (h, x, plan) { const who = hsWhoBites(h, x); const extra = (h.info ? `<div class="small muted" style="margin-top:4px">${esc(h.info)}</div>` : '') + (who ? `<div class="small" style="margin-top:6px">🐟 Fish here: ${who}</div>` : ''); return extra + base(h, x, plan); }; }
+// with "Best bet", plan the lures for the best fish at THIS spot (a reef gets reef fish, a grass flat gets trout and reds)
+function hsSpotPlan(h, x, plan) {
+  if (!x || !HSC.res || (HS.sp && HS.sp !== 'auto')) return plan;
+  const fits = HSC.res.filter(r => { const a = HS_AFF[r.sp.id]; if (!a || !a.includes(h.kind)) return false; const [lo, hi] = HS_DEPTH[r.sp.id] || [0, 999]; return h.dhi == null || (h.dhi >= lo * .7 && (h.dlo || 0) <= hi * 1.3); }).sort((a, b) => x.at(b) - x.at(a));
+  if (!fits.length || (plan && fits[0].sp.id === plan.sp.id)) return plan;
+  return hsDepthPlan({ ...x, r: fits[0], v: x.at(fits[0]) }) || plan;
+}
+{ const base = hsDetail; hsDetail = function (h, x, plan0) { const plan = hsSpotPlan(h, x, plan0), who = hsWhoBites(h, x); const extra = (h.info ? `<div class="small muted" style="margin-top:4px">${esc(h.info)}</div>` : '') + (who ? `<div class="small" style="margin-top:6px">🐟 Fish here: ${who}</div>` : ''); return extra + base(h, x, plan); }; }
 
 // ---- public data sources ----
 const HS_NOAA_REEFS = 'https://coast.noaa.gov/arcgis/rest/services/Hosted/ArtificialReefs/FeatureServer/0';
@@ -4577,7 +4584,7 @@ async function hsReefs(b) {
   const [nat, fl] = await Promise.all([hsQuery(HS_NOAA_REEFS, b, '&returnGeometry=true&resultRecordCount=600').catch(() => []), inFL(b) ? hsQuery(HS_FWC_REEFS, b, '&returnGeometry=true&resultRecordCount=600').catch(() => []) : []]);
   const out = [];
   fl.forEach(f => { const a = f.attributes, lat = a.Lat_DD ?? (f.geometry || {}).y, lng = a.Long_DD ?? (f.geometry || {}).x; if (lat == null) return;
-    out.push({ lat, lng, kind: 'artreef', name: a.Name ? 'Reef: ' + a.Name : 'Artificial reef', dlo: a.Depth && a.Relief ? Math.max(0, a.Depth - a.Relief) : a.Depth, dhi: a.Depth || null, depth: a.Depth ? `${a.Depth} ft${a.Relief ? `, ${a.Relief} ft relief` : ''}` : '', info: [a.Description || a.MatDescrip, a.Tonnage ? a.Tonnage + ' tons' : '', a.DeployDate ? 'deployed ' + a.DeployDate : '', a.Jurisdiction ? a.Jurisdiction + ' waters' : ''].filter(Boolean).join(' · ') + ' — FWC Artificial Reef Program' }); });
+    out.push({ lat, lng, kind: 'artreef', name: a.Name ? 'Reef: ' + a.Name : 'Artificial reef', dlo: a.Depth && a.Relief ? Math.max(0, a.Depth - a.Relief) : a.Depth, dhi: a.Depth || null, depth: a.Depth ? `${a.Depth} ft${a.Relief ? `, ${a.Relief} ft relief` : ''}` : '', info: [a.Description || a.MatDescrip, a.Tonnage ? a.Tonnage + ' tons' : '', a.DeployDate ? 'deployed ' + String(a.DeployDate).replace(/^00\/00\//, '') : '', a.Jurisdiction ? a.Jurisdiction + ' waters' : ''].filter(Boolean).join(' · ') + ' — FWC Artificial Reef Program' }); });
   nat.forEach(f => { const a = f.attributes, g = f.geometry || {}; if (g.y == null || out.some(o => distM(o.lat, o.lng, g.y, g.x) < 60)) return;
     const d = +a.waterdepthfeet || null; out.push({ lat: g.y, lng: g.x, kind: 'artreef', name: a.reefname ? 'Reef: ' + a.reefname : 'Artificial reef', dlo: d, dhi: d, depth: d ? `${d} ft` : '', info: [a.reefcomposition, a.reefyear ? 'built ' + a.reefyear : ''].filter(Boolean).join(' · ') + ' — NOAA artificial reef database' }); });
   lsSet(k, out); return out;
