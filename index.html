@@ -4891,9 +4891,14 @@ setTimeout(hsDeepLink, 700);
 // needs a login, so use the state's open data server; North Dakota's newer cache errors, so use the original.
 // Michigan and Indiana publish contour LINES with depths, so the app draws them itself and the hot spot finder
 // reads them for lake drop-offs and deep holes. =====
-STATE_LAKES.MN.src = [{ url: 'https://enterprise.gisdata.mn.gov/aghost/rest/services/us_mn_state_dnr/water_lake_bathymetry/MapServer', show: '0', name: 'MN DNR lake contours' }];
-STATE_LAKES.ND.src = [{ url: 'https://ndgishub.nd.gov/arcgis/rest/services/Applications/GNF_LakeContoursCached/MapServer', name: 'ND Game & Fish lake contours' }];
 STATE_LAKES.MI.src = [{ fs: 'https://services3.arcgis.com/Jdnp1TjADvSDxMAX/ArcGIS/rest/services/DNRHydrologyOPENDATA/FeatureServer/1', depth: 'MinDepth', lake: 'Name', name: 'Michigan DNR inland lake contours' }];
+STATE_LAKES.FL.src = [{ fs: 'https://gis.myfwc.com/hosting/rest/services/Open_Data/Bathymetry_of_Select_Lakes_in_Florida/MapServer/3', depth: 'DEPTHF', name: 'FWC — 1 ft contours, select lakes' }, { fs: 'https://gis.waterinstitute.usf.edu/arcgis/rest/services/Maps/Bathymetry/MapServer/0', depth: 'DBS_DEPTH', lake: 'WATERBODYNAME', name: 'USF Water Atlas — 1 ft contours' }];
+STATE_LAKES.MN.src = [{ fs: 'https://enterprise.gisdata.mn.gov/aghost/rest/services/us_mn_state_dnr/water_lake_bathymetry/MapServer/0', depth: 'abs_depth', lake: 'lake_name', name: 'MN DNR lake contours' }];
+STATE_LAKES.ND.src = [{ fs: 'https://ndgishub.nd.gov/arcgis/rest/services/Applications/GNF_LakeContoursCached/MapServer/0', depth: 'CONTOUR', lake: 'LAKE_NAME', name: 'ND Game & Fish lake contours' }, { fs: 'https://ndgishub.nd.gov/arcgis/rest/services/Applications/GNF_LakeContoursCached/MapServer/4', depth: 'CONTOUR', lake: 'LAKE_NAME', name: 'ND Game & Fish — big reservoirs' }];
+STATE_LAKES.IL.src = [{ fs: 'https://maps.dnr.illinois.gov/geoservices/rest/services/WaterResources/LakeDepthAndCapacity/MapServer/0', depth: 'CONTOUR', name: 'Illinois DNR lake depth' }];
+STATE_LAKES.WA.src = [{ fs: 'https://gis.dnr.wa.gov/site3/rest/services/Aquatics/AQ_Bathymetry/MapServer/0', depth: 'DEPTH_QT_F', name: 'WA Ecology / USGS lake surveys' }];
+STATE_LAKES.MT.src = [{ fs: 'https://fwp-gis.mt.gov/arcgis/rest/services/refrnc/hydrography/MapServer/4', depth: 'CONTOUR', lake: 'LAKENAME', name: 'Montana FWP lake bathymetry' }];
+STATE_LAKES.KS.src = [{ fs: 'https://services.kars.geoplatform.ku.edu/arcgis/rest/services/WaterResources/BathymetryContour/MapServer/0', depth: 'CONTOUR', noCount: true, name: 'Kansas Biological Survey' }];
 STATE_LAKES.IN.src = [{ fs: 'https://gisdata.in.gov/server/rest/services/Hosted/Lake_Bathymetry_RO/FeatureServer/0', depth: 'contour', lake: 'lake_name', name: 'Indiana DNR lake contours' }];
 
 // ---- read contour lines in view (vector sources) ----
@@ -4905,8 +4910,8 @@ async function hsVecLines() {
   if (!srcs.length) return [];
   const key = env + srcs.map(s => s.fs).join(); if (HSV.key === key) return HSV.lines;
   const off = m.getZoom() >= 15 ? 0.00002 : m.getZoom() >= 13 ? 0.00006 : 0.00015;
-  const all = await Promise.all(srcs.map(s => hsFetch(`${s.fs}/query?where=1%3D1&geometry=${env}&geometryType=esriGeometryEnvelope&inSR=4326&outSR=4326&spatialRel=esriSpatialRelIntersects&outFields=${s.depth},${s.lake}&returnGeometry=true&maxAllowableOffset=${off}&resultRecordCount=1500&f=json`, null, 15000)
-    .then(r => r.json()).then(j => (j.features || []).map(f => ({ d: +f.attributes[s.depth], lake: f.attributes[s.lake] || '', paths: (f.geometry || {}).paths || [], src: s.name }))).catch(() => [])));
+  const all = await Promise.all(srcs.map(s => hsFetch(`${s.fs}/query?where=1%3D1&geometry=${env}&geometryType=esriGeometryEnvelope&inSR=4326&outSR=4326&spatialRel=esriSpatialRelIntersects&outFields=${[s.depth, s.lake].filter(Boolean).join(',')}&returnGeometry=true&maxAllowableOffset=${off}${s.noCount ? '' : '&resultRecordCount=1500'}&f=json`, null, 15000)
+    .then(r => r.json()).then(j => (j.features || []).map(f => ({ d: Math.abs(Math.round(+f.attributes[s.depth])), lake: (s.lake && f.attributes[s.lake]) || '', paths: (f.geometry || {}).paths || [], src: s.name }))).catch(() => [])));
   HSV.key = key; HSV.lines = all.flat().filter(l => isFinite(l.d) && l.paths.length); return HSV.lines;
 }
 function hsDrawVec(lines) {
@@ -4980,6 +4985,15 @@ var HSHERE = { spot: null };
   }; }
 // tide-free water has no tide: getDay for a "this water" fresh spot is fine; marine safety doesn't apply on lakes
 { const base = safety; safety = function (sp, t0) { return sp && String(sp.id).startsWith('hs:') && sp.water === 'fresh' ? { f: 1, why: '' } : base(sp, t0); }; }
+
+// NOAA chart overlay: off by default on lakes and rivers (it washes out the state lake maps); ocean keeps its own setting
+{ const base = hsCfg; hsCfg = function () { const c = base(); if (c.water !== 'ocean') { const raw = (state.settings.hs || {}).show || {}; c.show.chart = raw.chartLake === true; } return c; }; }
+document.addEventListener('change', e => {
+  const t = e.target; if (!t.dataset || t.dataset.hsshow !== 'chart' || hsCfg().water === 'ocean') return;
+  e.stopImmediatePropagation();
+  const raw = { ...((state.settings.hs || {}).show || {}), chartLake: t.checked };
+  state.settings.hs = { ...(state.settings.hs || {}), show: raw }; Store.saveSettings(); hsDrawStatic();
+}, true);
 
 /* First-time tips: a short step-by-step walkthrough that dims the screen, highlights one thing at a time and points at it.
    Tour.run(id, steps, {force})  steps: [{ el: "css selector" | Element | null, title, text, place: "auto"|"above"|"below" }]
