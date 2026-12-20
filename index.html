@@ -4887,6 +4887,73 @@ function hsDeepLink() {
 window.addEventListener('hashchange', hsDeepLink);
 setTimeout(hsDeepLink, 700);
 
+// ===== State lake maps, part 2: fixes from live testing + contour lines the app can read. Minnesota's metro server
+// needs a login, so use the state's open data server; North Dakota's newer cache errors, so use the original.
+// Michigan and Indiana publish contour LINES with depths, so the app draws them itself and the hot spot finder
+// reads them for lake drop-offs and deep holes. =====
+STATE_LAKES.MN.src = [{ url: 'https://enterprise.gisdata.mn.gov/aghost/rest/services/us_mn_state_dnr/water_lake_bathymetry/MapServer', show: '0', name: 'MN DNR lake contours' }];
+STATE_LAKES.ND.src = [{ url: 'https://ndgishub.nd.gov/arcgis/rest/services/Applications/GNF_LakeContoursCached/MapServer', name: 'ND Game & Fish lake contours' }];
+STATE_LAKES.MI.src = [{ fs: 'https://services3.arcgis.com/Jdnp1TjADvSDxMAX/ArcGIS/rest/services/DNRHydrologyOPENDATA/FeatureServer/1', depth: 'MinDepth', lake: 'Name', name: 'Michigan DNR inland lake contours' }];
+STATE_LAKES.IN.src = [{ fs: 'https://gisdata.in.gov/server/rest/services/Hosted/Lake_Bathymetry_RO/FeatureServer/0', depth: 'contour', lake: 'lake_name', name: 'Indiana DNR lake contours' }];
+
+// ---- read contour lines in view (vector sources) ----
+var HSV = { key: '', lines: [] };
+async function hsVecLines() {
+  const m = HS.map; if (!m || m.getZoom() < 12 || hsCfg().water === 'ocean') return [];
+  const b = m.getBounds(), env = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()].map(v => v.toFixed(4)).join(',');
+  const srcs = myStates().flatMap(k => { const L = STATE_LAKES[k], bx = STATE_BOX[k]; if (!L || !L.src || !bx || b.getNorth() < bx[0] || b.getSouth() > bx[2] || b.getEast() < bx[1] || b.getWest() > bx[3]) return []; return L.src.filter(s => s.fs); });
+  if (!srcs.length) return [];
+  const key = env + srcs.map(s => s.fs).join(); if (HSV.key === key) return HSV.lines;
+  const off = m.getZoom() >= 15 ? 0.00002 : m.getZoom() >= 13 ? 0.00006 : 0.00015;
+  const all = await Promise.all(srcs.map(s => hsFetch(`${s.fs}/query?where=1%3D1&geometry=${env}&geometryType=esriGeometryEnvelope&inSR=4326&outSR=4326&spatialRel=esriSpatialRelIntersects&outFields=${s.depth},${s.lake}&returnGeometry=true&maxAllowableOffset=${off}&resultRecordCount=1500&f=json`, null, 15000)
+    .then(r => r.json()).then(j => (j.features || []).map(f => ({ d: +f.attributes[s.depth], lake: f.attributes[s.lake] || '', paths: (f.geometry || {}).paths || [], src: s.name }))).catch(() => [])));
+  HSV.key = key; HSV.lines = all.flat().filter(l => isFinite(l.d) && l.paths.length); return HSV.lines;
+}
+function hsDrawVec(lines) {
+  const m = HS.map; if (!m) return;
+  if (!lines.length) return hsLayer('lakevec', null);
+  const g = L.layerGroup(), max = Math.max(...lines.map(l => l.d)), labels = [];
+  lines.forEach(l => {
+    const major = l.d % 10 === 0, ll = l.paths.map(p => p.map(([x, y]) => [y, x]));
+    L.polyline(ll, { color: major ? '#5b2b00' : '#8a4b0f', weight: major ? 1.8 : 1, opacity: .9 }).bindTooltip(`${l.lake ? esc(l.lake) + ': ' : ''}${l.d} ft`, { sticky: true }).addTo(g);
+    const p = ll[0][Math.floor(ll[0].length / 2)];
+    if (p && (major || max <= 20) && !labels.some(q => Math.abs(q[0] - p[0]) < .0015 && Math.abs(q[1] - p[1]) < .0015)) { labels.push(p); L.marker(p, { icon: L.divIcon({ html: `<span class="hsclab">${l.d}</span>`, className: 'mpinwrap', iconSize: [24, 12], iconAnchor: [12, 6] }), interactive: false }).addTo(g); }
+  });
+  hsLayer('lakevec', g);
+}
+{ const base = hsStateLakes; hsStateLakes = function () {
+    // draw map-image sources (skip the contour-line ones), then the contour lines
+    const keep = {}; Object.entries(STATE_LAKES).forEach(([k, L]) => { if (L.src && L.src.some(x => x.fs)) { keep[k] = L.src; L.src = L.src.filter(x => !x.fs); } });
+    try { base(); } finally { Object.entries(keep).forEach(([k, v]) => STATE_LAKES[k].src = v); }
+    const c = hsCfg(); if (c.show.lakes === false || c.water === 'ocean' || !HS.map || HS.map.getZoom() < 12) return hsLayer('lakevec', null);
+    hsVecLines().then(hsDrawVec).catch(() => { });
+  }; }
+
+// ---- lake hot spots from contour lines: drop-offs (contours bunched close together) and deep holes ----
+function hsVecSpots(lines) {
+  if (!lines.length) return [];
+  const pts = []; lines.forEach(l => l.paths.forEach(p => p.forEach(([x, y], i) => { if (i % 2 === 0) pts.push({ lat: y, lng: x, d: l.d, lake: l.lake }); })));
+  const out = [];
+  // drop-offs: a vertex with a contour at least 8 ft deeper within ~35 m
+  for (let i = 0; i < pts.length; i += 3) {
+    const p = pts[i]; let best = null;
+    for (let j = 0; j < pts.length; j += 2) { const q = pts[j]; if (q.d - p.d < 8) continue; const dd = distM(p.lat, p.lng, q.lat, q.lng); if (dd < 35 && (!best || q.d - p.d > best.drop)) best = { drop: q.d - p.d, q, dd }; }
+    if (best) out.push({ lat: (p.lat + best.q.lat) / 2, lng: (p.lng + best.q.lng) / 2, kind: 'ledge', dlo: p.d, dhi: best.q.d, s: best.drop / Math.max(best.dd, 5), depth: `${p.d}–${best.q.d} ft`, name: p.lake ? `Drop-off: ${p.lake}` : '', info: `Contours from ${p.d} to ${best.q.d} ft within ${Math.round(best.dd * 3.28)} ft — state lake survey` });
+  }
+  // deep holes: the deepest contour of each lake
+  const byLake = {}; lines.forEach(l => { const k = l.lake || '?'; if (!byLake[k] || l.d > byLake[k].d) byLake[k] = l; });
+  Object.values(byLake).forEach(l => { const p = l.paths[0]; let la = 0, lo = 0; p.forEach(([x, y]) => { lo += x; la += y; }); la /= p.length; lo /= p.length;
+    out.push({ lat: la, lng: lo, kind: 'hole', dlo: l.d - 2, dhi: l.d + 3, s: 1, depth: `${l.d}+ ft`, name: l.lake ? `Deepest water: ${l.lake}` : 'Deep hole', info: 'Deepest mapped contour — state lake survey' }); });
+  out.sort((a, b) => b.s - a.s); const keep = [];
+  out.forEach(p => { if (keep.length < 14 && !keep.some(k => distM(k.lat, k.lng, p.lat, p.lng) < 150)) keep.push(p); });
+  return keep;
+}
+{ const base = hsOsm; hsOsm = async function (from, water) {
+    const [a, v] = await Promise.all([base(from, water).then(x => ({ ok: x }), e => ({ err: e })), water !== 'ocean' ? hsVecLines().then(hsVecSpots).catch(() => []) : []]);
+    if (a.err && !v.length) throw a.err;
+    return (a.ok || []).concat(v);
+  }; }
+
 /* First-time tips: a short step-by-step walkthrough that dims the screen, highlights one thing at a time and points at it.
    Tour.run(id, steps, {force})  steps: [{ el: "css selector" | Element | null, title, text, place: "auto"|"above"|"below" }]
      • Runs once per id (remembered on this device) unless force is true. Steps whose element isn't on screen are skipped;
