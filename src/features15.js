@@ -65,8 +65,8 @@ function hsStateLakes() {
 }
 function hsLakeNoteHtml() {
   const c = hsCfg(); if (c.water === 'ocean') return '';
-  const st = state.settings.states;
-  if (!st || !st.length) return `<div class="hslakenote">🗺️ <b>Lake depth maps:</b> pick the states you fish to load each state's public lake contour maps. <button class="btn sm" data-stopen="1" style="margin-left:6px">Pick states</button></div>`;
+  const st = [...new Set((state.settings.states || []).concat(HSL.extra || []))];
+  if (!st.length) return `<div class="hslakenote">🗺️ <b>Lake depth maps:</b> pick the states you fish to load each state's public lake contour maps. <button class="btn sm" data-stopen="1" style="margin-left:6px">Pick states</button></div>`;
   return `<div class="hslakenote">🗺️ <b>State lake maps:</b> ${st.map(k => esc(US_STATES[k]) + (STATE_LAKES[k] && STATE_LAKES[k].src ? ' ★' : '')).join(', ')} — zoom in on a lake to see its contours. <a href="#" data-stopen="1">Change</a>${st.some(k => STATE_LAKES[k] && STATE_LAKES[k].link) ? `<div class="small" style="margin-top:3px">${st.filter(k => STATE_LAKES[k] && STATE_LAKES[k].link).map(k => `<a href="${STATE_LAKES[k].link}" target="_blank" rel="noopener">${esc(STATE_LAKES[k].linkName)}</a>`).join(' · ')}</div>` : ''}</div>`;
 }
 { const base = hsRefresh; hsRefresh = function () { try { hsStateLakes(); } catch (e) { } return base(); }; }
