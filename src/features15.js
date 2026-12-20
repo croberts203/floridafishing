@@ -79,3 +79,22 @@ document.addEventListener('click', e => {
   if (t.dataset.stsave) { e.preventDefault(); state.settings.states = [...document.querySelectorAll('[data-stpick]:checked')].map(i => i.dataset.stpick); Store.saveSettings(); $('#sheet').classList.remove('on'); toast('States saved'); return hsRerender(); }
 });
 document.addEventListener('change', e => { const t = e.target; if (t.dataset && t.dataset.stpick) t.closest('.stchip').classList.toggle('on', t.checked); });
+
+// ---- example / share links: #hot=lat,lng,zoom,water,STATES  e.g. #hot=46.23,-93.65,11,lake,MN ----
+// opens Hot spots centered on that spot, in that water mode, with those states' lake maps on (for this visit only)
+HSL.extra = [];
+{ const base = myStates; myStates = function () { const s = base(); return [...new Set(s.concat(HSL.extra))]; }; }
+function hsDeepLink() {
+  const m = (location.hash || '').match(/^#hot=(-?[\d.]+),(-?[\d.]+)(?:,(\d+))?(?:,(ocean|lake|river))?(?:,([A-Za-z,]+))?$/); if (!m) return;
+  HS._goto = { lat: +m[1], lng: +m[2], z: +(m[3] || 13) };
+  if (m[4]) hsSet({ water: m[4] });
+  if (m[5]) HSL.extra = m[5].toUpperCase().split(',').filter(k => STATE_LAKES[k]);
+  history.replaceState(null, '', location.pathname + location.search);
+  state.tab = 'hot'; render(); window.scrollTo(0, 0);
+}
+{ const base = mountHotspots; mountHotspots = function () {
+    base();
+    if (HS.map && HS._goto) { const g = HS._goto; HS._goto = null; if (HS.bases && hsCfg().water !== 'ocean') { Object.values(HS.bases).forEach(l => HS.map.removeLayer(l)); HS.bases['Satellite'].addTo(HS.map); } setTimeout(() => { HS.map.setView([g.lat, g.lng], g.z); hsStateLakes(); }, 120); }
+  }; }
+window.addEventListener('hashchange', hsDeepLink);
+setTimeout(hsDeepLink, 700);
