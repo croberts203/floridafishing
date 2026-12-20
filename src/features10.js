@@ -7,7 +7,8 @@ var HS = {
   WATER: [['ocean', 'Ocean & bay'], ['lake', 'Lake'], ['river', 'River']],
 };
 const HS_DEM = 'https://gis.ngdc.noaa.gov/arcgis/rest/services/DEM_mosaics/DEM_all/ImageServer/getSamples';
-const HS_WRECKS = 'https://wrecks.nauticalcharts.noaa.gov/arcgis/rest/services/public_wrecks/Wrecks_And_Obstructions/MapServer/';
+const HS_WRECKS = 'https://gis.charttools.noaa.gov/arcgis/rest/services/public_wrecks/Wrecks_And_Obstructions/MapServer/';
+const HS_WRECKS2 = 'https://coast.noaa.gov/arcgis/rest/services/OceanReports/WrecksAndObstructions/MapServer/0';
 const HS_ENC = 'https://gis.charttools.noaa.gov/arcgis/rest/services/MCS/NOAAChartDisplay/MapServer/exts/MaritimeChartService/MapServer/export';
 const HS_OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
 // fetch with a time limit so one slow server can't stall the search
@@ -153,7 +154,7 @@ function hsDrawStatic() {
 // re-sample depths for the view (contours + shading) and reload wrecks when the map moves
 async function hsRefresh() {
   const m = HS.map; if (!m || state.tab !== 'hot') return; const c = hsCfg();
-  if (c.show.wrecks && m.getZoom() >= 10) Promise.all([c.water === 'ocean' ? hsWrecks().catch(() => []) : [], hsOsm('boat', c.water).catch(() => [])]).then(([a, b]) => a.concat(b.filter(p => /wreck|obstruction|reef|rock/.test(p.kind)).map(p => ({ ...p, name: p.name || HS_KIND[p.kind].name })))).then(list => { if (!hsCfg().show.wrecks) return; const g = L.layerGroup(); list.forEach(w => L.marker([w.lat, w.lng], { icon: L.divIcon({ html: `<div class="hswk">${HS_KIND[w.kind].icon}</div>`, className: 'mpinwrap', iconSize: [22, 22], iconAnchor: [11, 11] }) }).bindPopup(`<b>${esc(w.name)}</b>${w.depth ? `<br>${esc(w.depth)}` : ''}<br><span class="gps">${gpsText(w.lat, w.lng)}</span>`).addTo(g)); hsLayer('wrecks', g); }).catch(() => { });
+  if (c.show.wrecks && m.getZoom() >= 10) Promise.all([c.water === 'ocean' || hsInGL() ? hsWrecks().catch(() => []) : [], hsOsm('boat', c.water).catch(() => [])]).then(([a, b]) => a.concat(b.filter(p => /wreck|obstruction|reef|rock/.test(p.kind)).map(p => ({ ...p, name: p.name || HS_KIND[p.kind].name })))).then(list => { if (!hsCfg().show.wrecks) return; const g = L.layerGroup(); list.forEach(w => L.marker([w.lat, w.lng], { icon: L.divIcon({ html: `<div class="hswk">${HS_KIND[w.kind].icon}</div>`, className: 'mpinwrap', iconSize: [22, 22], iconAnchor: [11, 11] }) }).bindPopup(`<b>${esc(w.name)}</b>${w.depth ? `<br>${esc(w.depth)}` : ''}<br><span class="gps">${gpsText(w.lat, w.lng)}</span>`).addTo(g)); hsLayer('wrecks', g); }).catch(() => { });
   else hsLayer('wrecks', null);
   if (c.show.marinas && m.getZoom() >= 10) hsMarinas().then(list => {
     if (!hsCfg().show.marinas || !HS.map) return; const g = L.layerGroup();
@@ -167,7 +168,10 @@ async function hsRefresh() {
 }
 
 // ---- NOAA NCEI depth model: sample a grid over the view ----
-async function hsSamples(pts) {
+// Great Lakes: the depth model gives the lake bottom as an elevation, so measure it down from the lake's surface
+const HS_GL = [[42.3, 42.7, -82.95, -82.4, 175.0], [46.4, 49.1, -92.3, -84.3, 183.4], [41.6, 46.1, -88.1, -84.7, 176.4], [43.0, 46.4, -84.8, -79.6, 176.4], [41.3, 42.95, -83.6, -78.8, 174.2], [43.15, 44.3, -79.9, -76.0, 74.8]];
+function hsLakeLevel(lat, lng) { const b = HS_GL.find(([s, n, w, e]) => lat >= s && lat <= n && lng >= w && lng <= e); return b ? b[4] : null; }
+async function hsSamples1(pts) {
   const body = new URLSearchParams({ geometry: JSON.stringify({ points: pts, spatialReference: { wkid: 4326 } }), geometryType: 'esriGeometryMultipoint', returnFirstValueOnly: 'true', interpolation: 'RSP_BilinearInterpolation', f: 'json' });
   const r = await hsFetch(HS_DEM, { method: 'POST', body }, 20000); if (!r.ok) throw new Error('depth');
   const j = await r.json(); if (!j.samples) throw new Error('depth');
@@ -175,8 +179,13 @@ async function hsSamples(pts) {
   j.samples.forEach(s => { const v = parseFloat(s.value); if (isFinite(v) && s.locationId != null) out[s.locationId] = v; });
   return out;
 }
+async function hsSamples(pts) {
+  const parts = []; for (let i = 0; i < pts.length; i += 900) parts.push(pts.slice(i, i + 900));
+  const out = (await Promise.all(parts.map(hsSamples1))).flat();
+  return out.map((v, i) => { if (v == null || v < 0) return v; const lv = hsLakeLevel(pts[i][1], pts[i][0]); return lv != null ? v - lv : v; });
+}
 async function hsGrid() {
-  const b = HS.map.getBounds(), N = 31, key = [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()].map(v => v.toFixed(4)).join(',');
+  const b = HS.map.getBounds(), N = HS.map.getZoom() >= 12 ? 45 : 31, key = N + ':' + [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()].map(v => v.toFixed(4)).join(',');
   if (HS.gridKey === key && HS.grid) return HS.grid;
   const s = b.getSouth(), w = b.getWest(), dy = (b.getNorth() - s) / (N - 1), dx = (b.getEast() - w) / (N - 1), pts = [];
   for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) pts.push([+(w + j * dx).toFixed(6), +(s + i * dy).toFixed(6)]);
@@ -186,6 +195,7 @@ async function hsGrid() {
   HS.gridKey = key; return HS.grid = { N, s, w, dy, dx, v: vals, mPerCell: distM(s, w, s + dy, w) };
 }
 const gAt = (g, i, j) => g.v[i * g.N + j];
+function hsInGL() { if (!HS.map) return false; const c = HS.map.getCenter(); return hsLakeLevel(c.lat, c.lng) != null; }
 const gLL = (g, i, j) => [g.s + i * g.dy, g.w + j * g.dx];
 function hsInterval(maxFt) { return maxFt <= 25 ? 2 : maxFt <= 60 ? 5 : maxFt <= 150 ? 10 : maxFt <= 400 ? 20 : maxFt <= 1500 ? 60 : 300; }
 function hsDrawDepth(g) {
@@ -258,15 +268,15 @@ function hsMsg(h) { HS.msg = h; const el = $('#hsMsg'); if (el) el.innerHTML = h
 async function hsWrecks() {
   const b = HS.map.getBounds(), env = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()].map(v => v.toFixed(4)).join(','), k = 'ff.wk.' + env;
   const saved = lsGet(k, null); if (saved) return saved;
-  const q = id => hsFetch(`${HS_WRECKS}${id}/query?where=1%3D1&geometry=${env}&geometryType=esriGeometryEnvelope&inSR=4326&outSR=4326&spatialRel=esriSpatialRelIntersects&outFields=*&returnGeometry=true&resultRecordCount=300&f=json`, null, 10000).then(r => r.json()).then(j => (j.features || []).map(f => ({ a: f.attributes || {}, g: f.geometry || {}, src: id }))).catch(() => []);
-  const all = (await Promise.all([11, 12, 6, 7].map(q))).flat(), out = [];
+  const q = id => hsFetch(`${id === 0 ? HS_WRECKS2 : HS_WRECKS + id}/query?where=1%3D1&geometry=${env}&geometryType=esriGeometryEnvelope&inSR=4326&outSR=4326&spatialRel=esriSpatialRelIntersects&outFields=*&returnGeometry=true&resultRecordCount=300&f=json`, null, 10000).then(r => r.json()).then(j => (j.features || []).map(f => ({ a: f.attributes || {}, g: f.geometry || {}, src: id }))).catch(() => []);
+  let all = (await Promise.all([11, 12, 6, 7].map(q))).flat(); if (!all.length) all = await q(0); const out = [];
   for (const f of all) {
     const lat = f.g.y, lng = f.g.x; if (lat == null || out.some(o => distM(o.lat, o.lng, lat, lng) < 40)) continue;
     const a = {}; Object.keys(f.a).forEach(x => a[x.toLowerCase()] = f.a[x]);
     const txt = Object.values(a).filter(v => typeof v === 'string').join(' ');
-    const name = a.vesslterms || a.objnam || a.name || a.vessel_name || '';
+    const name = a.vesslterms || a.vesselterms || a.objnam || a.name || a.vessel_name || '';
     const dep = a.depth ?? a.valsou ?? a.sounding; const d = dep != null && isFinite(+dep) && +dep > 0 ? `${Math.round(+dep * (/meter/i.test(txt) || a.valsou != null ? 3.28084 : 1))} ft over it` : '';
-    const kind = f.src >= 10 ? 'wreck' : 'obstruction';
+    const kind = f.src >= 10 || (f.src === 0 && /wreck/i.test(a.featuretype || a.feature_type || txt)) ? 'wreck' : 'obstruction';
     out.push({ lat, lng, kind, dtop: d ? parseInt(d) : null, name: (/fish ?haven/i.test(txt) ? 'Fish haven / artificial reef' : name ? 'Wreck: ' + name : HS_KIND[kind].name), depth: d });
   }
   if (out.length) lsSet(k, out); return out;
@@ -351,9 +361,9 @@ async function hsFind() {
   const c = hsCfg(); HS.busy = true; HS.osmDown = false; hsMsg('Reading the bottom and looking for structure…');
   try {
     const [g, osm, wk] = await Promise.all([
-      (c.water === 'ocean' || c.from === 'boat') ? hsGrid().catch(() => null) : Promise.resolve(null),
+      (c.water === 'ocean' || c.from === 'boat' || hsInGL()) ? hsGrid().catch(() => null) : Promise.resolve(null),
       hsOsm(c.from, c.water).catch(() => { HS.osmDown = true; return []; }),
-      c.water === 'ocean' && c.from === 'boat' ? hsWrecks().catch(() => []) : Promise.resolve([]),
+      (c.water === 'ocean' || hsInGL()) && c.from === 'boat' ? hsWrecks().catch(() => []) : Promise.resolve([]),
     ]);
     const bottom = g ? hsBottom(g, c.from) : [], W = HS_WEIGHT[c.from];
     let cands = [...bottom.map(p => ({ ...p, w: (W[p.kind] || 40) + Math.min(20, 20 * p.s) })), ...osm.map(p => ({ ...p, w: W[p.kind] || 30 })), ...wk.map(p => ({ ...p, w: W[p.kind] || 30 }))];
@@ -370,7 +380,7 @@ async function hsFind() {
     }
     // depth at structure that came without one (jetties, piers, wrecks…) from the depth model
     const need = keep.filter(p => p.dhi == null);
-    if (need.length && (c.water === 'ocean' || c.from === 'boat')) {
+    if (need.length && (c.water === 'ocean' || c.from === 'boat' || hsInGL())) {
       try { const v = await hsSamples(need.map(p => [p.lng, p.lat])); need.forEach((p, i) => { if (v[i] != null && v[i] < 0) { const bot = Math.round(ft(-v[i])); p.dhi = bot; p.dlo = p.dtop != null ? Math.min(p.dtop, bot) : Math.max(0, bot - 6); if (!p.depth) p.depth = `~${bot} ft`; } }); } catch (e) { }
     }
     HS.list = keep; HS.open = null; hsPanel();
