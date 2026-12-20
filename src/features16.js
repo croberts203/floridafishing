@@ -5,7 +5,7 @@
 STATE_LAKES.MI.src = [{ fs: 'https://services3.arcgis.com/Jdnp1TjADvSDxMAX/ArcGIS/rest/services/DNRHydrologyOPENDATA/FeatureServer/1', depth: 'MinDepth', lake: 'Name', name: 'Michigan DNR inland lake contours' }];
 STATE_LAKES.FL.src = [{ fs: 'https://gis.myfwc.com/hosting/rest/services/Open_Data/Bathymetry_of_Select_Lakes_in_Florida/MapServer/3', depth: 'DEPTHF', name: 'FWC — 1 ft contours, select lakes' }, { fs: 'https://gis.waterinstitute.usf.edu/arcgis/rest/services/Maps/Bathymetry/MapServer/0', depth: 'DBS_DEPTH', lake: 'WATERBODYNAME', name: 'USF Water Atlas — 1 ft contours' }];
 STATE_LAKES.MN.src = [{ fs: 'https://enterprise.gisdata.mn.gov/aghost/rest/services/us_mn_state_dnr/water_lake_bathymetry/MapServer/0', depth: 'abs_depth', lake: 'lake_name', name: 'MN DNR lake contours' }];
-STATE_LAKES.ND.src = [{ fs: 'https://ndgishub.nd.gov/arcgis/rest/services/Applications/GNF_LakeContoursCached/MapServer/0', depth: 'CONTOUR', lake: 'LAKE_NAME', name: 'ND Game & Fish lake contours' }, { fs: 'https://ndgishub.nd.gov/arcgis/rest/services/Applications/GNF_LakeContoursCached/MapServer/4', depth: 'CONTOUR', lake: 'LAKE_NAME', name: 'ND Game & Fish — big reservoirs' }];
+STATE_LAKES.ND.src = [{ fs: 'https://ndgishub.nd.gov/arcgis/rest/services/Applications/GNF_LakeContoursCached/MapServer/0', depth: 'CONTOUR', lake: 'LAKE_NAME', ms: 30000, name: 'ND Game & Fish lake contours' }, { fs: 'https://ndgishub.nd.gov/arcgis/rest/services/Applications/GNF_LakeContoursCached/MapServer/4', depth: 'CONTOUR', lake: 'LAKE_NAME', ms: 30000, name: 'ND Game & Fish — big reservoirs' }];
 STATE_LAKES.IL.src = [{ fs: 'https://maps.dnr.illinois.gov/geoservices/rest/services/WaterResources/LakeDepthAndCapacity/MapServer/0', depth: 'CONTOUR', name: 'Illinois DNR lake depth' }];
 STATE_LAKES.WA.src = [{ fs: 'https://gis.dnr.wa.gov/site3/rest/services/Aquatics/AQ_Bathymetry/MapServer/0', depth: 'DEPTH_QT_F', name: 'WA Ecology / USGS lake surveys' }];
 STATE_LAKES.MT.src = [{ fs: 'https://fwp-gis.mt.gov/arcgis/rest/services/refrnc/hydrography/MapServer/4', depth: 'CONTOUR', lake: 'LAKENAME', name: 'Montana FWP lake bathymetry' }];
@@ -21,7 +21,7 @@ async function hsVecLines() {
   if (!srcs.length) return [];
   const key = env + srcs.map(s => s.fs).join(); if (HSV.key === key) return HSV.lines;
   const off = m.getZoom() >= 15 ? 0.00002 : m.getZoom() >= 13 ? 0.00006 : 0.00015;
-  const all = await Promise.all(srcs.map(s => hsFetch(`${s.fs}/query?where=1%3D1&geometry=${env}&geometryType=esriGeometryEnvelope&inSR=4326&outSR=4326&spatialRel=esriSpatialRelIntersects&outFields=${[s.depth, s.lake].filter(Boolean).join(',')}&returnGeometry=true&maxAllowableOffset=${off}${s.noCount ? '' : '&resultRecordCount=1500'}&f=json`, null, 15000)
+  const all = await Promise.all(srcs.map(s => hsFetch(`${s.fs}/query?where=1%3D1&geometry=${env}&geometryType=esriGeometryEnvelope&inSR=4326&outSR=4326&spatialRel=esriSpatialRelIntersects&outFields=${[s.depth, s.lake].filter(Boolean).join(',')}&returnGeometry=true&maxAllowableOffset=${off}${s.noCount ? '' : '&resultRecordCount=1500'}&f=json`, null, s.ms || 15000)
     .then(r => r.json()).then(j => (j.features || []).map(f => ({ d: Math.abs(Math.round(+f.attributes[s.depth])), lake: (s.lake && f.attributes[s.lake]) || '', paths: (f.geometry || {}).paths || [], src: s.name }))).catch(() => [])));
   HSV.key = key; HSV.lines = all.flat().filter(l => isFinite(l.d) && l.paths.length); return HSV.lines;
 }
