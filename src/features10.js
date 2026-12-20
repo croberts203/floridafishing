@@ -387,7 +387,7 @@ async function hsFind() {
     if (HS.x) keep.forEach(h => Object.assign(h, hsHeat(h, HS.x, HS.plan)));
     keep.sort((a, b) => (b.heat || 0) - (a.heat || 0));
     if (!keep.length) hsMsg(HS.osmDown ? 'The structure map server is busy right now — try again in a few minutes.' : c.water === 'ocean' ? 'Nothing stood out in this view. Try zooming out a little or moving along the shoreline.' : 'No mapped structure here yet. Turn on <b>Chart depths</b> and tap the map for depths, and drop your own waypoints as you find fish.');
-    else { let best = ''; try { const w = weekCell(spot(), midnight(Date.now())); if (w && w.best) best = ` Best bet today: ${esc(w.best.sp.name)}.`; } catch (e) { } hsMsg(`${keep.length} hot spots found — numbered best first.${best}${HS.osmDown ? ' (The piers/jetties/structure server is busy — bottom features only for now. Try again later.)' : ''}`); }
+    else { let best = ''; try { const x = hsCtx(); if (x && x.r) best = ` Best bet: ${esc(x.r.sp.name)}.`; } catch (e) { } hsMsg(`${keep.length} hot spots found — numbered best first.${best}${HS.osmDown ? ' (The piers/jetties/structure server is busy — bottom features only for now. Try again later.)' : ''}`); }
     hsDrawStatic(); $('#hsList').innerHTML = hsListHtml();
     if (window.Stats) Stats.track('hotspots_find');
   } finally { HS.busy = false; }

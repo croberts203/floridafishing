@@ -45,10 +45,11 @@ function hsVecSpots(lines) {
   if (!lines.length) return [];
   const pts = []; lines.forEach(l => l.paths.forEach(p => p.forEach(([x, y], i) => { if (i % 2 === 0) pts.push({ lat: y, lng: x, d: l.d, lake: l.lake }); })));
   const out = [];
-  // drop-offs: a vertex with a contour at least 8 ft deeper within ~35 m
+  // drop-offs: a contour much deeper within ~35 m (8 ft in deep lakes, less in shallow ones)
+  const maxD = Math.max(...lines.map(l => l.d)), thr = Math.max(3, Math.min(8, Math.round(maxD * .3)));
   for (let i = 0; i < pts.length; i += 3) {
     const p = pts[i]; let best = null;
-    for (let j = 0; j < pts.length; j += 2) { const q = pts[j]; if (q.d - p.d < 8) continue; const dd = distM(p.lat, p.lng, q.lat, q.lng); if (dd < 35 && (!best || q.d - p.d > best.drop)) best = { drop: q.d - p.d, q, dd }; }
+    for (let j = 0; j < pts.length; j += 2) { const q = pts[j]; if (q.d - p.d < thr) continue; const dd = distM(p.lat, p.lng, q.lat, q.lng); if (dd < (thr < 8 ? 60 : 35) && (!best || q.d - p.d > best.drop)) best = { drop: q.d - p.d, q, dd }; }
     if (best) out.push({ lat: (p.lat + best.q.lat) / 2, lng: (p.lng + best.q.lng) / 2, kind: 'ledge', dlo: p.d, dhi: best.q.d, s: best.drop / Math.max(best.dd, 5), depth: `${p.d}–${best.q.d} ft`, name: p.lake ? `Drop-off: ${p.lake}` : '', info: `Contours from ${p.d} to ${best.q.d} ft within ${Math.round(best.dd * 3.28)} ft — state lake survey` });
   }
   // deep holes: the deepest contour of each lake
@@ -64,3 +65,24 @@ function hsVecSpots(lines) {
     if (a.err && !v.length) throw a.err;
     return (a.ok || []).concat(v);
   }; }
+
+// ---- conditions at the water you're looking at: with no saved spot within ~25 miles, use a "this water" spot at the
+// map center so weather, wind and water temperature come from there (not from your forecast spot hundreds of miles away)
+var HSHERE = { spot: null };
+{ const base = hsSpot; hsSpot = function () {
+    const s = base(); if (!HS.map) return s;
+    const c = HS.map.getCenter(); if (s && s.lat != null && distM(c.lat, c.lng, s.lat, s.lng) < 40000) return s;
+    const w = hsCfg().water === 'ocean' ? 'inshore' : 'fresh', key = c.lat.toFixed(2) + ',' + c.lng.toFixed(2) + w;
+    if (!HSHERE.spot || HSHERE.key !== key) { HSHERE.key = key; HSHERE.spot = { id: 'hs:' + key, name: 'this water', lat: +c.lat.toFixed(2), lng: +c.lng.toFixed(2), water: w }; }
+    return HSHERE.spot;
+  }; }
+{ const base = condAt; condAt = function (sp, t0) {
+    if (!sp || !String(sp.id).startsWith('hs:')) return base(sp, t0);
+    const a = autoCond(sp, t0); // weather for this exact place (fetches in the background the first time)
+    if (!a) { clearTimeout(HSHERE.t); HSHERE.t = setTimeout(() => { HSC.key = ''; if (state.tab === 'hot') hsReheat(true); }, 2500); }
+    const out = { pressure: 's', sky: 'partly', clarity: 'stained', wtemp: '', wind: 10, windSrc: 'default' };
+    if (a) { ['pressure', 'sky', 'wind', 'windDir'].forEach(k => { if (a[k] != null) out[k] = a[k]; }); if (a.wtemp != null) out.wtemp = a.wtemp; out.windSrc = 'forecast'; }
+    return out;
+  }; }
+// tide-free water has no tide: getDay for a "this water" fresh spot is fine; marine safety doesn't apply on lakes
+{ const base = safety; safety = function (sp, t0) { return sp && String(sp.id).startsWith('hs:') && sp.water === 'fresh' ? { f: 1, why: '' } : base(sp, t0); }; }
