@@ -4932,13 +4932,18 @@ function hsDrawVec(lines) {
 // ---- lake hot spots from contour lines: drop-offs (contours bunched close together) and deep holes ----
 function hsVecSpots(lines) {
   if (!lines.length) return [];
-  const pts = []; lines.forEach(l => l.paths.forEach(p => p.forEach(([x, y], i) => { if (i % 2 === 0) pts.push({ lat: y, lng: x, d: l.d, lake: l.lake }); })));
+  const pts = []; lines.forEach(l => l.paths.forEach(p => p.forEach(([x, y]) => pts.push({ lat: y, lng: x, d: l.d, lake: l.lake }))));
   const out = [];
-  // drop-offs: a contour much deeper within ~35 m (8 ft in deep lakes, less in shallow ones)
-  const maxD = Math.max(...lines.map(l => l.d)), thr = Math.max(3, Math.min(8, Math.round(maxD * .3)));
-  for (let i = 0; i < pts.length; i += 3) {
-    const p = pts[i]; let best = null;
-    for (let j = 0; j < pts.length; j += 2) { const q = pts[j]; if (q.d - p.d < thr) continue; const dd = distM(p.lat, p.lng, q.lat, q.lng); if (dd < (thr < 8 ? 60 : 35) && (!best || q.d - p.d > best.drop)) best = { drop: q.d - p.d, q, dd }; }
+  // drop-offs: a contour much deeper close by (8 ft in deep lakes, less in shallow ones). Points go into ~60 m grid
+  // cells so each one is only compared with its neighbors (fast even with thousands of contour points).
+  const maxD = Math.max(...lines.map(l => l.d)), thr = Math.max(3, Math.min(8, Math.round(maxD * .3))), reach = thr < 8 ? 60 : 35;
+  const cs = 0.0006, cell = {}, key = (la, lo) => Math.floor(la / cs) + ':' + Math.floor(lo / cs);
+  pts.forEach(p => { const k = key(p.lat, p.lng); (cell[k] = cell[k] || []).push(p); });
+  const step = Math.max(1, Math.floor(pts.length / 3000));
+  for (let i = 0; i < pts.length; i += step) {
+    const p = pts[i], ci = Math.floor(p.lat / cs), cj = Math.floor(p.lng / cs); let best = null;
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) (cell[(ci + a) + ':' + (cj + b)] || []).forEach(q => {
+      if (q.d - p.d < thr) return; const dd = distM(p.lat, p.lng, q.lat, q.lng); if (dd < reach && (!best || q.d - p.d > best.drop)) best = { drop: q.d - p.d, q, dd }; });
     if (best) out.push({ lat: (p.lat + best.q.lat) / 2, lng: (p.lng + best.q.lng) / 2, kind: 'ledge', dlo: p.d, dhi: best.q.d, s: best.drop / Math.max(best.dd, 5), depth: `${p.d}–${best.q.d} ft`, name: p.lake ? `Drop-off: ${p.lake}` : '', info: `Contours from ${p.d} to ${best.q.d} ft within ${Math.round(best.dd * 3.28)} ft — state lake survey` });
   }
   // deep holes: the deepest contour of each lake
@@ -4946,7 +4951,7 @@ function hsVecSpots(lines) {
   Object.values(byLake).forEach(l => { const p = l.paths[0]; let la = 0, lo = 0; p.forEach(([x, y]) => { lo += x; la += y; }); la /= p.length; lo /= p.length;
     out.push({ lat: la, lng: lo, kind: 'hole', dlo: l.d - 2, dhi: l.d + 3, s: 1, depth: `${l.d}+ ft`, name: l.lake ? `Deepest water: ${l.lake}` : 'Deep hole', info: 'Deepest mapped contour — state lake survey' }); });
   out.sort((a, b) => b.s - a.s); const keep = [];
-  out.forEach(p => { if (keep.length < 14 && !keep.some(k => distM(k.lat, k.lng, p.lat, p.lng) < 150)) keep.push(p); });
+  out.slice(0, 3000).forEach(p => { if (keep.length < 14 && !keep.some(k => distM(k.lat, k.lng, p.lat, p.lng) < 150)) keep.push(p); });
   return keep;
 }
 { const base = hsOsm; hsOsm = async function (from, water) {
