@@ -22,12 +22,50 @@ var BiteCast = (function () {
     var dp = w.dp, pr = dp < -8 ? 0.7 : dp < -1.5 ? 1 : dp <= 1.5 ? 0.85 : dp <= 5 ? 0.65 : 0.5;
     return (wind + pr) / 2 * (w.rain > 20 ? 0.8 : 1);
   }
-  function score(r, p, t, w) {
+  // T (water): tides on salt water (0.6 smallest range of the week .. 1.0 biggest) or river flow (1.0 normal .. 0.5 blown out)
+  function score(r, p, t, w, T) {
     var m = new Date(t + 12 * HR).getUTCMonth(), se = season(r, p, m);
     if (!se.S) return { n: 0, label: label(0), fish: se.fish, month: m };
     var M = moonF(t + 12 * HR), W = wxF(w, p[4] === 'fresh');
-    var n = Math.max(1, Math.round(100 * Math.pow(se.S, 0.75) * (0.30 + 0.25 * M + 0.45 * W)));
-    return { n: n, label: label(n), lvl: lvl(n), fish: se.fish, month: m, M: M, W: W };
+    var mix = T == null ? 0.30 + 0.25 * M + 0.45 * W : 0.27 + 0.18 * M + 0.37 * W + 0.18 * T;
+    var n = Math.max(1, Math.round(100 * Math.pow(se.S, 0.75) * mix));
+    return { n: n, label: label(n), lvl: lvl(n), fish: se.fish, month: m, M: M, W: W, T: T };
+  }
+  // NOAA high/low predictions for 8 days (feet above MLLW). Resolves to [{t, h, type}] or null
+  function noaa(id) {
+    var k = 'n' + id, c = cache[k]; if (c && Date.now() - c.at < 6 * HR) return c.p;
+    var d = new Date(Date.now() - DAY), bd = d.getUTCFullYear() + ('0' + (d.getUTCMonth() + 1)).slice(-2) + ('0' + d.getUTCDate()).slice(-2);
+    var pr = fetch('https://api.tidesandcurrents.noaa.gov/api/prod/datagetter?product=predictions&interval=hilo&datum=MLLW&time_zone=gmt&units=english&format=json&application=flytyingrecipes&range=216&begin_date=' + bd + '&station=' + id)
+      .then(function (r) { return r.json(); }).then(function (j) { if (!j.predictions) throw new Error('no tides'); return j.predictions.map(function (x) { return { t: Date.parse(x.t.replace(' ', 'T') + ':00Z'), h: +x.v, type: x.type }; }); });
+    cache[k] = { at: Date.now(), p: pr }; pr.catch(function () { delete cache[k]; }); return pr;
+  }
+  // Ocean model hourly sea level for spots with no station. Resolves to [hourly {t, h}] per spot (null where the model has no sea cell)
+  function model(list) {
+    var key = 'm' + list.map(function (p) { return p[2] + ',' + p[3]; }).join(';'), c = cache[key]; if (c && Date.now() - c.at < 6 * HR) return c.p;
+    var u = 'https://marine-api.open-meteo.com/v1/marine?latitude=' + list.map(function (p) { return p[2]; }).join(',') + '&longitude=' + list.map(function (p) { return p[3]; }).join(',') + '&hourly=sea_level_height_msl&timezone=GMT&past_days=1&forecast_days=8&cell_selection=sea';
+    var pr = fetch(u).then(function (r) { if (!r.ok) throw new Error('marine ' + r.status); return r.json(); }).then(function (j) {
+      if (!Array.isArray(j)) j = [j];
+      return j.map(function (x) { var H = x.hourly && x.hourly.sea_level_height_msl; if (!H || H.filter(function (v) { return v != null; }).length < 48) return null; return x.hourly.time.map(function (t, i) { return { t: Date.parse(t + 'Z'), h: H[i] }; }).filter(function (o) { return o.h != null; }); });
+    });
+    cache[key] = { at: Date.now(), p: pr }; pr.catch(function () { delete cache[key]; }); return pr;
+  }
+  // Tides for an area's spots: [{src, ext (NOAA only), rng: per-day range for the 7 days}] or null for fresh water / no data
+  function tides(list, days) {
+    var sea = list.map(function (p) { return p[4] !== 'fresh'; });
+    var noStation = list.filter(function (p, i) { return sea[i] && !p[7]; });
+    var mp = noStation.length ? model(noStation).catch(function () { return []; }) : Promise.resolve([]);
+    return Promise.all([mp].concat(list.map(function (p, i) { return sea[i] && p[7] ? noaa(p[7]).catch(function () { return null; }) : Promise.resolve(null); }))).then(function (all) {
+      var M = all[0], mi = 0;
+      return list.map(function (p, i) {
+        if (!sea[i]) return null;
+        var d = days[i], src, pts, ext = null;
+        if (p[7]) { ext = all[i + 1]; if (!ext) return null; src = 'noaa'; pts = ext; } else { pts = M[mi++]; if (!pts) return null; src = 'model'; }
+        var rng = d.days.map(function (x) { var hs = pts.filter(function (o) { return o.t >= x.t0 && o.t < x.t0 + DAY; }).map(function (o) { return o.h; }); return hs.length > 1 ? Math.max.apply(null, hs) - Math.min.apply(null, hs) : null; });
+        var mx = Math.max.apply(null, rng.filter(function (v) { return v != null; }).concat([0])), mn = Math.min.apply(null, rng.filter(function (v) { return v != null; }).concat([mx]));
+        if (src === 'model' && mx < 0.15) return null; // too small to matter (or the model is guessing)
+        return { src: src, ext: ext, stn: p[7], rng: rng, T: rng.map(function (v) { return v == null || mx <= mn ? null : 0.6 + 0.4 * (v - mn) / (mx - mn); }) };
+      });
+    });
   }
   // Weather for up to ~20 spots in one call. Resolves to [{off, days:[{t0, wind, dp, rain, hi, code}]}] (7 days from today, spot-local)
   function weather(list) {
@@ -57,8 +95,31 @@ var BiteCast = (function () {
     for (var k = 0; k < 7; k++) out.push({ t0: t + k * DAY });
     return { off: off, days: out, nowx: true };
   }
+  // US rivers: live USGS gauge flow against that gauge's normal for the month. Resolves to per-spot {src:'usgs', cfs, med, hi, trend, T[7]} or null
+  function flows(list) {
+    var ids = list.map(function (p) { return p[8] ? p[8][0] : null; }), uniq = ids.filter(function (x, i) { return x && ids.indexOf(x) === i; });
+    if (!uniq.length) return Promise.resolve(list.map(function () { return null; }));
+    var key = 'g' + uniq.join(','), c = cache[key];
+    var pr = c && Date.now() - c.at < HR ? c.p : fetch('https://waterservices.usgs.gov/nwis/iv/?format=json&parameterCd=00060&period=P2D&sites=' + uniq.join(','))
+      .then(function (r) { if (!r.ok) throw new Error('usgs ' + r.status); return r.json(); }).then(function (j) {
+        var o = {}; j.value.timeSeries.forEach(function (ts) { var v = ts.values[0].value.map(function (x) { return { t: Date.parse(x.dateTime), q: +x.value }; }).filter(function (x) { return x.q >= 0; }); if (v.length) o[ts.sourceInfo.siteCode[0].value] = v; }); return o; });
+    if (!c || pr !== c.p) { cache[key] = { at: Date.now(), p: pr }; pr.catch(function () { delete cache[key]; }); }
+    return pr.then(function (o) {
+      var m = new Date().getMonth();
+      return list.map(function (p) {
+        var g = p[8], v = g && o[g[0]]; if (!v) return null;
+        var now = v[v.length - 1], ago = v.filter(function (x) { return x.t <= now.t - 22 * HR; }).pop() || v[0];
+        var med = g[1][m], hi = g[2][m]; if (!med || !hi) return null;
+        var q = now.q, F = q <= 0.4 * med ? 0.85 : q <= 1.3 * med ? 1 : q <= hi ? 0.95 : q <= 1.5 * hi ? 0.75 : 0.5;
+        var rise = ago.q > 0 ? q / ago.q : 1, trend = rise > 1.15 ? 'rising' : rise < 0.87 ? 'falling' : 'steady';
+        if (rise > 1.4) F *= 0.8; else if (rise < 0.85 && q > med) F = Math.min(1, F * 1.05);
+        var lvl = q <= 0.4 * med ? 'very low' : q <= 0.75 * med ? 'low' : q <= 1.3 * med ? 'normal' : q <= hi ? 'a bit high' : q <= 1.5 * hi ? 'high' : 'very high';
+        return { src: 'usgs', gid: g[0], cfs: q, med: med, hi: hi, trend: trend, lvl: lvl, T: [0, 1, 2, 3, 4, 5, 6].map(function (k) { return 0.85 + (F - 0.85) * Math.max(0, 1 - k / 3); }) };
+      });
+    });
+  }
   // Best two windows: moon overhead/underfoot (2 h) and moonrise/set (1 h), better when they meet dawn or dusk
-  function times(p, t0) {
+  function times(p, t0, tide) {
     var a = Astro.day(t0, p[2], p[3]), c = [];
     a.transits.forEach(function (x) { c.push({ s: x.t - HR, e: x.t + HR, v: 2, why: x.type === 'over' ? 'moon overhead' : 'moon underfoot' }); });
     if (a.moonrise) c.push({ s: a.moonrise - HR / 2, e: a.moonrise + HR / 2, v: 1, why: 'moonrise' });
@@ -68,11 +129,15 @@ var BiteCast = (function () {
     c.forEach(function (w) {
       [a.sunrise, a.sunset].forEach(function (s) { if (s && w.why.indexOf('light') < 0 && w.s < s + HR && w.e > s - HR) { w.v += 1.5; w.why += (s === a.sunrise ? ' + sunrise' : ' + sunset'); } });
     });
+    // Moving water: NOAA times only (the model can be an hour off). A window inside 1-5 h after a high or low gets a lift
+    var ext = tide && tide.src === 'noaa' && tide.ext ? tide.ext : null;
+    if (ext) c.forEach(function (w) { var mid = (w.s + w.e) / 2; for (var i = 0; i < ext.length; i++) { var dt = mid - ext[i].t; if (dt > HR && dt < 5 * HR) { w.v += 0.6; w.why += ext[i].type === 'H' ? ' + outgoing tide' : ' + incoming tide'; break; } } });
     c.forEach(function (w) { var mid = (w.s + w.e) / 2; if (a.dawn && a.dusk && (mid < a.dawn || mid > a.dusk)) w.v -= 1; }); // fly fishing is a daylight game
     c = c.filter(function (w) { return w.s >= t0 - HR && w.e <= t0 + DAY + HR; }).sort(function (x, y) { return y.v - x.v; });
     var pick = [];
     c.forEach(function (w) { if (pick.length < 2 && !pick.some(function (q) { return w.s < q.e && w.e > q.s; })) pick.push(w); });
-    return { win: pick.sort(function (x, y) { return x.s - y.s; }), phase: a.phaseName, illum: a.illum, sunrise: a.sunrise, sunset: a.sunset };
+    var todayExt = ext ? ext.filter(function (e) { return e.t >= t0 && e.t < t0 + DAY; }) : [];
+    return { win: pick.sort(function (x, y) { return x.s - y.s; }), phase: a.phaseName, illum: a.illum, sunrise: a.sunrise, sunset: a.sunset, tides: todayExt };
   }
   function clock(t, off) { var d = new Date(t + off * 1000), h = d.getUTCHours(), m = d.getUTCMinutes(); return ((h % 12) || 12) + ':' + (m < 10 ? '0' : '') + m + (h < 12 ? 'a' : 'p'); }
   function dayName(t0, off, k) { if (k === 0) return 'Today'; return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(t0 + off * 1000 + 12 * HR).getUTCDay()]; }
@@ -80,9 +145,9 @@ var BiteCast = (function () {
   function trend(dp) { return dp < -1.5 ? 'falling' : dp > 1.5 ? 'rising' : 'steady'; }
   function km(a, b, c, d) { var R = 6371, r = Math.PI / 180, x = Math.sin((c - a) * r / 2), y = Math.sin((d - b) * r / 2); return 2 * R * Math.asin(Math.sqrt(x * x + Math.cos(a * r) * Math.cos(c * r) * y * y)); }
   function nearest(D, lat, lng) { var best = null, bd = 1e9; D.forEach(function (r) { (r.sp || []).forEach(function (p, i) { var d = km(lat, lng, p[2], p[3]); if (d < bd) { bd = d; best = { r: r, i: i, km: d }; } }); }); return best; }
-  return { score: score, season: season, weather: weather, plainDays: plainDays, times: times, clock: clock, dayName: dayName, wxWord: wxWord, trend: trend, label: label, lvl: lvl, nearest: nearest, km: km };
+  return { flows: flows, tides: tides, score: score, season: season, weather: weather, plainDays: plainDays, times: times, clock: clock, dayName: dayName, wxWord: wxWord, trend: trend, label: label, lvl: lvl, nearest: nearest, km: km };
 })();
-var BCAST = { wx: {}, spot: null };
+var BCAST = { wx: {}, td: {}, spot: null };
 var BC_COL = ['#3b4f63', '#8aa0b2', '#f2b84b', '#3fd0b5', '#7af0d8'];
 (function () {
   const css = `.bc-row{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:10px 0;color:var(--text);font:inherit;cursor:pointer}
@@ -97,12 +162,17 @@ var BC_COL = ['#3b4f63', '#8aa0b2', '#f2b84b', '#3fd0b5', '#7af0d8'];
 })();
 function bcWx(r) {
   const w = BCAST.wx[r.id];
-  if (!w) { BCAST.wx[r.id] = { st: 'loading' }; BiteCast.weather(r.sp).then(d => { BCAST.wx[r.id] = { st: 'ok', d }; bcRerender(); }).catch(() => { BCAST.wx[r.id] = { st: 'fail' }; bcRerender(); }); return null; }
+  if (!w) { BCAST.wx[r.id] = { st: 'loading' }; BiteCast.weather(r.sp).then(d => { BCAST.wx[r.id] = { st: 'ok', d }; bcTd(r); bcRerender(); }).catch(() => { BCAST.wx[r.id] = { st: 'fail' }; bcTd(r); bcRerender(); }); return null; }
   return w.st === 'ok' ? w.d : null;
 }
+function bcTd(r) {
+  if (BCAST.td[r.id]) return; BCAST.td[r.id] = { st: 'loading' };
+  Promise.all([BiteCast.tides(r.sp, r.sp.map((p, i) => bcDays(r, i))).catch(() => []), BiteCast.flows(r.sp).catch(() => [])]).then(([t, f]) => { const d = r.sp.map((p, i) => t[i] || f[i] || null); BCAST.td[r.id] = { st: 'ok', d }; bcRerender(); }).catch(() => { BCAST.td[r.id] = { st: 'fail' }; });
+}
+function bcTide(r, i) { const t = BCAST.td[r.id]; return t && t.st === 'ok' ? t.d[i] : null; }
 function bcRerender() { if (state.tab === 'biting' || state.tab === 'forecast') { const y = window.scrollY; render(); window.scrollTo(0, y); } }
 function bcDays(r, i) { const W = bcWx(r); return W && W[i] ? W[i] : BiteCast.plainDays(r.sp[i]); }
-function bcScores(r, i) { const d = bcDays(r, i); return { off: d.off, days: d.days.map(x => Object.assign({ t0: x.t0, w: x.wind != null ? x : null }, BiteCast.score(r, r.sp[i], x.t0, x.wind != null ? x : null))) }; }
+function bcScores(r, i) { const d = bcDays(r, i), td = bcTide(r, i); return { off: d.off, td, days: d.days.map((x, k) => Object.assign({ t0: x.t0, w: x.wind != null ? x : null }, BiteCast.score(r, r.sp[i], x.t0, x.wind != null ? x : null, td ? td.T[k] : null))) }; }
 function bcNum(n) { return `<span class="bc-num" style="background:${BC_COL[BiteCast.lvl(n)]}${n ? '' : ';color:var(--muted);box-shadow:inset 0 0 0 1px var(--line);background:transparent'}">${n || '–'}</span>`; }
 // The spot list + the open spot's 7-day forecast
 function bcAreaCard(r) {
@@ -110,22 +180,24 @@ function bcAreaCard(r) {
   const me = (() => { const sp = typeof spot === 'function' ? spot() : null; return sp && sp.lat != null ? [sp.lat, sp.lng] : null; })();
   const rows = r.sp.map((p, i) => ({ p, i, sc: bcScores(r, i), km: me ? distKm(me, [p[2], p[3]]) : null })).sort((a, b) => b.sc.days[0].n - a.sc.days[0].n);
   const open = BCAST.spot && BCAST.spot.r === r.id ? BCAST.spot.i : rows[0].i;
-  const W = BCAST.wx[r.id], note = !W || W.st === 'loading' ? 'Loading the weather…' : W.st === 'fail' ? 'Weather didn’t load, so these use season and moon only.' : 'Season × moon × wind and pressure, updated every few hours.';
+  const W = BCAST.wx[r.id], note = !W || W.st === 'loading' ? 'Loading the weather…' : W.st === 'fail' ? 'Weather didn’t load, so these use season and moon only.' : 'Season × moon × wind and pressure, plus tides or river flow where measured.';
   return `${bcSpotCard(r, open)}<div class="card"><h2>Bite forecast: ${r.sp.length} spots</h2><div class="small muted" style="margin-bottom:4px">Best today first. ${note}</div>
   ${rows.map(x => `<button class="bc-row${x.i === open ? ' on' : ''}" data-bcspot="${r.id}|${x.i}">${bcNum(x.sc.days[0].n)}<span style="flex:1;min-width:0"><b>${esc(x.p[0])}</b><span class="bc-wtag">${esc(x.p[4])}</span><span class="small muted" style="display:block">${esc(x.p[1])} · ${esc(x.sc.days[0].label)}${x.km != null && x.km < 400 ? ' · ' + Math.round(x.km * 0.621) + ' mi' : ''}</span>
   <span class="bc-strip" aria-hidden="true">${x.sc.days.map(d => `<i style="background:${BC_COL[BiteCast.lvl(d.n)]}"></i>`).join('')}</span></span><span class="muted">›</span></button>`).join('')}</div>`;
 }
 function bcSpotCard(r, i) {
   const p = r.sp[i]; if (!p) return '';
-  const sc = bcScores(r, i), d0 = sc.days[0], t = BiteCast.times(p, d0.t0), w = d0.w, m = d0.month;
+  const sc = bcScores(r, i), d0 = sc.days[0], t = BiteCast.times(p, d0.t0, sc.td), w = d0.w, m = d0.month, td = sc.td;
   const fish = BiteCast.season(r, p, m).fish;
   return `<div class="card" id="bcSpot"><div class="muted small">${esc(p[1])} · ${esc(r.n)}</div><div class="hrow" style="gap:10px;margin-top:2px">${bcNum(d0.n)}<h2 style="flex:1;margin:0">${esc(p[0])}</h2></div>
   <div class="small" style="margin-top:8px">${esc(p[6])}</div>
   <div class="bc-days" role="list">${sc.days.map((d, k) => `<div class="bc-day" role="listitem" style="background:${d.n ? BC_COL[BiteCast.lvl(d.n)] : 'var(--panel2)'};${d.n ? '' : 'color:var(--muted)'}"><span>${BiteCast.dayName(d.t0, sc.off, k)}</span><b>${d.n || '–'}</b><span>${esc(d.label.replace(' season', ''))}</span></div>`).join('')}</div>
   <div class="small"><b>Best times today:</b> ${t.win.map(x => `${BiteCast.clock(x.s, sc.off)}–${BiteCast.clock(x.e, sc.off)} <span class="muted">(${esc(x.why)})</span>`).join(', ') || '—'}</div>
   <div class="small muted" style="margin-top:4px">${esc(t.phase)} (${Math.round(t.illum * 100)}%)${w ? ` · ${esc(BiteCast.wxWord(w.code))}, high ${Math.round(w.hi)}° · wind to ${Math.round(w.wind)} mph · pressure ${BiteCast.trend(w.dp)}` : ''}</div>
+  ${td && td.src === 'usgs' ? `<div class="small" style="margin-top:4px"><b>River flow:</b> ${Math.round(td.cfs).toLocaleString()} cfs, ${td.trend} · ${esc(td.lvl)} for ${BITE_MN[new Date().getMonth()]} (normal ≈ ${td.med.toLocaleString()} cfs) <span class="muted">· USGS gauge ${esc(td.gid)}</span></div>` : ''}
+  ${td && td.src !== 'usgs' ? `<div class="small" style="margin-top:4px"><b>Tides:</b> ${td.src === 'noaa' ? (t.tides.map(e => `${e.type === 'H' ? 'High' : 'Low'} ${BiteCast.clock(e.t, sc.off)} (${e.h.toFixed(1)} ft)`).join(' · ') || '—') + ` <span class="muted">· NOAA station ${esc(td.stn)}</span>` : `${d0.T != null && d0.T > 0.85 ? 'Big' : d0.T != null && d0.T < 0.75 ? 'Small' : 'Average'} tides today for this week <span class="muted">· ocean model, no times (it can be an hour off)</span>`}</div>` : ''}
   ${fish.map(s => { const v = +s.m[m]; return `<div class="bt-sp"><div class="hrow"><b style="flex:1">${esc(s.n)}</b><span class="bt-tag bt-t${v}">${BITE_TAG[v]}</span></div>${v ? biteChips(s.f.slice(0, 4)) : '<div class="small muted">Out of season this month.</div>'}</div>`; }).join('')}
-  <div class="small muted" style="margin-top:6px">Times are local to the spot. Spot points are approximate; check access and local rules before you go.</div></div>`;
+  <div class="small muted" style="margin-top:6px">Times are local to the spot. Check access and local rules before you go. Weather data by <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>)${td && td.src === 'noaa' ? ', tides by NOAA' : td && td.src === 'usgs' ? ', river flow by USGS' : td ? ', tide model via Open-Meteo' : ''}.</div></div>`;
 }
 function bcDots(r) {
   const X0 = -2.9670597283903604, Y1 = 1.5450740711745032, SC = 229.18311805232926;
