@@ -5116,7 +5116,8 @@ var BiteCast = (function () {
     var fish = p[5].map(function (i) { return r.s[i]; }).filter(Boolean).sort(function (a, b) { return +b.m[month] - +a.m[month]; });
     var v = fish.slice(0, 2).map(function (s) { return +s.m[month]; });
     if (!v.length || !v[0]) return { S: 0, fish: fish };
-    return { S: (v[0] + (v[1] == null ? v[0] : v[1])) / 2 / 3, fish: fish };
+    var extra = Math.max(0, fish.filter(function (s) { return +s.m[month] >= 2; }).length - 2); // more fish in season, more chances
+    return { S: Math.min(1, (v[0] + (v[1] == null ? v[0] * 0.8 : v[1])) / 2 / 3 + 0.05 * extra), fish: fish };
   }
   function moonF(t) { var p = Astro.moonIllum(t).phase; return 0.55 + 0.45 * Math.abs(Math.cos(2 * Math.PI * p)); }
   function wxF(w, fresh) {
