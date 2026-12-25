@@ -5275,6 +5275,8 @@ function bcTd(r) {
   Promise.all([BiteCast.tides(r.sp, r.sp.map((p, i) => bcDays(r, i))).catch(() => []), BiteCast.flows(r.sp).catch(() => [])]).then(([t, f]) => { const d = r.sp.map((p, i) => t[i] || f[i] || null); BCAST.td[r.id] = { st: 'ok', d }; bcRerender(); }).catch(() => { BCAST.td[r.id] = { st: 'fail' }; });
 }
 function bcTide(r, i) { const t = BCAST.td[r.id]; return t && t.st === 'ok' ? t.d[i] : null; }
+function bcSlug(n) { return n.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s*\(.*\)/, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); }
+function bcBestK(days) { return days.reduce((b, x, j) => x.n > days[b].n ? j : b, 0); }
 function bcRerender() { if (state.tab === 'biting' || state.tab === 'forecast') { const y = window.scrollY; render(); window.scrollTo(0, y); } }
 function bcDays(r, i) { const W = bcWx(r); return W && W[i] ? W[i] : BiteCast.plainDays(r.sp[i]); }
 function bcScores(r, i) { const d = bcDays(r, i), td = bcTide(r, i); return { off: d.off, td, days: d.days.map((x, k) => Object.assign({ t0: x.t0, w: x.wind != null ? x : null }, BiteCast.score(r, r.sp[i], x.t0, x.wind != null ? x : null, td ? td.T[k] : null))) }; }
@@ -5287,7 +5289,7 @@ function bcAreaCard(r) {
   const open = BCAST.spot && BCAST.spot.r === r.id ? BCAST.spot.i : rows[0].i;
   const W = BCAST.wx[r.id], note = !W || W.st === 'loading' ? 'Loading the weather…' : W.st === 'fail' ? 'Weather didn’t load, so these use season and moon only.' : 'Season × moon × wind and pressure, plus tides or river flow where measured.';
   return `${bcSpotCard(r, open)}<div class="card"><h2>Bite forecast: ${r.sp.length} spots</h2><div class="small muted" style="margin-bottom:4px">Best today first. ${note}</div>
-  ${rows.map(x => `<button class="bc-row${x.i === open ? ' on' : ''}" data-bcspot="${r.id}|${x.i}">${bcNum(x.sc.days[0].n)}<span style="flex:1;min-width:0"><b>${esc(x.p[0])}</b><span class="bc-wtag">${esc(x.p[4])}</span><span class="small muted" style="display:block">${esc(x.p[1])} · ${esc(x.sc.days[0].label)}${x.km != null && x.km < 400 ? ' · ' + Math.round(x.km * 0.621) + ' mi' : ''}</span>
+  ${rows.map(x => `<button class="bc-row${x.i === open ? ' on' : ''}" data-bcspot="${r.id}|${x.i}">${bcNum(x.sc.days[0].n)}<span style="flex:1;min-width:0"><b>${esc(x.p[0])}</b><span class="bc-wtag">${esc(x.p[4])}</span><span class="small muted" style="display:block">${esc(x.p[1])} · ${esc(x.sc.days[0].label)}${(() => { const b = bcBestK(x.sc.days); return b && x.sc.days[b].n > x.sc.days[0].n + 2 ? ' · best ' + BiteCast.dayName(x.sc.days[b].t0, x.sc.off, b) + ' ' + x.sc.days[b].n : ''; })()}${x.km != null && x.km < 400 ? ' · ' + Math.round(x.km * 0.621) + ' mi' : ''}</span>
   <span class="bc-strip" aria-hidden="true">${x.sc.days.map(d => `<i style="background:${BC_COL[BiteCast.lvl(d.n)]}"></i>`).join('')}</span></span><span class="muted">›</span></button>`).join('')}</div>`;
 }
 function bcSpotCard(r, i) {
@@ -5295,8 +5297,8 @@ function bcSpotCard(r, i) {
   const sc = bcScores(r, i), d0 = sc.days[0], t = BiteCast.times(p, d0.t0, sc.td), w = d0.w, m = d0.month, td = sc.td;
   const fish = BiteCast.season(r, p, m).fish;
   return `<div class="card" id="bcSpot"><div class="muted small">${esc(p[1])} · ${esc(r.n)}</div><div class="hrow" style="gap:10px;margin-top:2px">${bcNum(d0.n)}<h2 style="flex:1;margin:0">${esc(p[0])}</h2></div>
-  <div class="small" style="margin-top:8px">${esc(p[6])}</div>
-  <div class="bc-days" role="list">${sc.days.map((d, k) => `<div class="bc-day" role="listitem" style="background:${d.n ? BC_COL[BiteCast.lvl(d.n)] : 'var(--panel2)'};${d.n ? '' : 'color:var(--muted)'}"><span>${BiteCast.dayName(d.t0, sc.off, k)}</span><b>${d.n || '–'}</b><span>${esc(d.label.replace(' season', ''))}</span></div>`).join('')}</div>
+  <div class="small" style="margin-top:8px">${esc(p[6])}</div><button class="bt-more" data-bcshare="${r.id}/${bcSlug(p[0])}" data-bcname="${esc(p[0])}" style="padding:4px 0;min-height:32px">↗ Share this spot</button>
+  <div class="bc-days" role="list">${sc.days.map((d, k) => `<div class="bc-day" role="listitem"${d.n && k === bcBestK(sc.days) ? ' title="Best day this week"' : ''} style="${d.n && k === bcBestK(sc.days) ? 'outline:3px solid var(--text);outline-offset:2px;' : ''}background:${d.n ? BC_COL[BiteCast.lvl(d.n)] : 'var(--panel2)'};${d.n ? '' : 'color:var(--muted)'}"><span>${BiteCast.dayName(d.t0, sc.off, k)}</span><b>${d.n || '–'}</b><span>${esc(d.label.replace(' season', ''))}</span></div>`).join('')}</div>
   <div class="small"><b>Best times today:</b> ${t.win.map(x => `${BiteCast.clock(x.s, sc.off)}–${BiteCast.clock(x.e, sc.off)} <span class="muted">(${esc(x.why)})</span>`).join(', ') || '—'}</div>
   <div class="small muted" style="margin-top:4px">${esc(t.phase)} (${Math.round(t.illum * 100)}%)${w ? ` · ${esc(BiteCast.wxWord(w.code))}, high ${Math.round(w.hi)}° · wind to ${Math.round(w.wind)} mph · pressure ${BiteCast.trend(w.dp)}` : ''}</div>
   ${td && td.src === 'usgs' ? `<div class="small" style="margin-top:4px"><b>River flow:</b> ${Math.round(td.cfs).toLocaleString()} cfs, ${td.trend} · ${esc(td.lvl)} for ${BITE_MN[new Date().getMonth()]} (normal ≈ ${td.med.toLocaleString()} cfs) <span class="muted">· USGS gauge ${esc(td.gid)}</span></div>` : ''}
@@ -5334,6 +5336,25 @@ document.addEventListener('click', e => {
   const el = document.getElementById('bcSpot'); if (el) el.scrollIntoView({ block: 'start', behavior: t.dataset.bcgo ? 'auto' : 'smooth' });
   if (window.Stats) Stats.track('bite_spot');
 });
+
+// Spot links: fishforecast.net/#spot=<area>/<spot-slug>
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-bcshare]'); if (!t) return; e.preventDefault();
+  const u = location.origin + location.pathname + '#spot=' + t.dataset.bcshare, title = t.dataset.bcname + ' bite forecast';
+  if (navigator.share) navigator.share({ title, url: u }).catch(() => {});
+  else if (navigator.clipboard) navigator.clipboard.writeText(u).then(() => { t.textContent = 'Link copied ✓'; }).catch(() => { t.textContent = u; });
+  else t.textContent = u;
+});
+function bcFromHash() {
+  const m = (location.hash || '').match(/^#spot=([a-z]+)\/([a-z0-9-]+)$/); if (!m) return false;
+  const go = () => { const r = BITE.data.find(x => x.id === m[1]); if (!r) return; const i = r.sp.findIndex(p => bcSlug(p[0]) === m[2]); if (i < 0) return;
+    state.settings.biteArea = r.id; BCAST.spot = { r: r.id, i }; state.tab = 'biting'; history.replaceState(null, '', location.pathname + location.search); render();
+    setTimeout(() => { const el = document.getElementById('bcSpot'); if (el) el.scrollIntoView({ block: 'start' }); }, 50); };
+  if (BITE.data) go(); else { biteLoad(); const iv = setInterval(() => { if (BITE.data) { clearInterval(iv); go(); } else if (BITE.failed) clearInterval(iv); }, 200); }
+  return true;
+}
+window.addEventListener('hashchange', bcFromHash);
+setTimeout(bcFromHash, 0);
 
 /* First-time tips: a short step-by-step walkthrough that dims the screen, highlights one thing at a time and points at it.
    Tour.run(id, steps, {force})  steps: [{ el: "css selector" | Element | null, title, text, place: "auto"|"above"|"below" }]
