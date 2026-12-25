@@ -28,7 +28,9 @@ var BiteCast = (function () {
     if (!se.S) return { n: 0, label: label(0), fish: se.fish, month: m };
     var M = moonF(t + 12 * HR), W = wxF(w, p[4] === 'fresh');
     var mix = T == null ? 0.30 + 0.25 * M + 0.45 * W : 0.27 + 0.18 * M + 0.37 * W + 0.18 * T;
-    var n = Math.max(1, Math.round(100 * Math.pow(se.S, 0.75) * mix));
+    // Strong wind shuts down fly fishing whatever else is right: from 20 mph on salt, 25 on fresh
+    var lim = p[4] === 'fresh' ? 25 : 20, cap = w && w.wind > lim ? Math.max(0.45, 1 - (w.wind - lim) / 25) : 1;
+    var n = Math.max(1, Math.round(100 * Math.pow(se.S, 0.75) * mix * cap));
     return { n: n, label: label(n), lvl: lvl(n), fish: se.fish, month: m, M: M, W: W, T: T };
   }
   // NOAA high/low predictions for 8 days (feet above MLLW). Resolves to [{t, h, type}] or null
