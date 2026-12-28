@@ -304,9 +304,10 @@ const esc = s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt
 function toast(msg){ const t=document.createElement("div"); t.className="toast"; t.textContent=msg; document.body.appendChild(t); setTimeout(()=>t.remove(),2600); }
 const shopUrl = q => "https://www.google.com/search?tbm=shop&q="+encodeURIComponent(q+" fishing");
 /* Amazon Associates: tag from the one shared Tie & Tide file (empty until the account is approved). */
-const AFF={amazon_tag:"",amazon_disclosure:"As an Amazon Associate, Tie & Tide earns from qualifying purchases."};
+const STORE_APP=(()=>{const n=!!window.ReactNativeWebView;try{if(/^(android-app:\/\/(org\.flytyingrecipes|com\.grainandkerf)\.|app-info:)/.test(document.referrer))sessionStorage.setItem("store_app","1");return n||sessionStorage.getItem("store_app")==="1"}catch(e){return n}})(); // App-store builds open Amazon without the ID: Amazon only credits apps it has approved.
+const AFF={amazon_tag:"cdrstudios-20",amazon_disclosure:"As an Amazon Associate I earn from qualifying purchases."};
 fetch("https://app.flytyingrecipes.org/affiliates.json",{cache:"no-cache"}).then(r=>r.ok?r.json():null).then(j=>{ if(j){ Object.assign(AFF,j); if(S.tab==="shop") render(); } }).catch(()=>{});
-const amzTagged=()=>/^[a-z0-9-]{3,40}-2\d$/i.test(AFF.amazon_tag||"");
+const amzTagged=()=>!STORE_APP&&/^[a-z0-9-]{3,40}-2\d$/i.test(AFF.amazon_tag||"");
 const amazonUrl=q=>{ const u=new URL("https://www.amazon.com/s"); u.searchParams.set("k",/fish|lure|hook|line|leader|bait|sinker|swivel|rod|reel|jig/i.test(q)?q:q+" fishing"); if(amzTagged()) u.searchParams.set("tag",AFF.amazon_tag); return u.toString(); };
 const itemCat = it => (KIND[it.kind]||KIND.other).cat;
 const isLow = it => it.low>0 ? it.qty<=it.low : it.qty<=0;
