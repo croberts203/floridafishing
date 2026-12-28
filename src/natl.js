@@ -7,7 +7,29 @@ const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v ? JS
 const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } };
 const ymdStr = d => d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
 async function getJSON(url, opts) { const r = await fetch(url, opts); if (!r.ok) throw new Error(r.status + ' ' + url); return r.json(); }
-function once(key, fn) { if (NAT.pending.has(key)) return; NAT.pending.add(key); Promise.resolve().then(fn).catch(e => console.warn(key, e)).finally(() => { NAT.pending.delete(key); dayCache.clear(); render(); }); }
+// One request per key at a time. After a failure wait 30 s, then 1, 2 and at most 5 min before asking again, so a weak
+// signal doesn't make the page retry and redraw without a break. Coming back online retries straight away.
+const ONCE_FAIL = {}; let onceTimer = null;
+function once(key, fn) {
+  const f = ONCE_FAIL[key];
+  if (NAT.pending.has(key) || (f && Date.now() < f.next)) return;
+  NAT.pending.add(key);
+  Promise.resolve().then(fn).then(() => { delete ONCE_FAIL[key]; }, e => {
+    console.warn(key, e);
+    const n = (f ? f.n : 0) + 1, wait = Math.min(300e3, 30e3 * 2 ** (n - 1));
+    ONCE_FAIL[key] = { n, next: Date.now() + wait };
+    onceRetry(wait);
+  }).finally(() => { NAT.pending.delete(key); dayCache.clear(); render(); });
+}
+function onceRetry(wait) {
+  if (onceTimer) return;
+  onceTimer = setTimeout(() => {
+    onceTimer = null;
+    if (document.hidden || /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '')) return onceRetry(15e3);
+    dayCache.clear(); render();
+  }, wait + 500);
+}
+if (typeof window !== 'undefined') window.addEventListener('online', () => { for (const k in ONCE_FAIL) delete ONCE_FAIL[k]; dayCache.clear(); render(); });
 
 // ---- Tides (NOAA CO-OPS via our Supabase proxy) ----
 function natTideExtremes(stationId) {

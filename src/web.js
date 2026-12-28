@@ -122,8 +122,8 @@ function geoRegsNote() {
   const g = state.geo; if (!g) return '';
   const inFL = g.lat > 24.4 && g.lat < 31.1 && g.lng > -87.7 && g.lng < -79.8;
   if (!inFL) return 'Your GPS shows you outside Florida — these are Florida rules; check the rules where you are.';
-  const ne = g.lat >= 29.2 && g.lng > -82.2;
   // rough Atlantic 3-nm line near NE Florida: coastline ~ -81.39° at Jax; 3 nm ≈ 0.058° of longitude
   const fed = g.lng > -81.33 && g.lat > 29.5 && g.lat < 30.75;
-  return (ne ? 'GPS: you’re in Northeast Florida' : 'GPS: you’re outside the Northeast region — some saltwater limits (redfish, trout) differ by region') + (fed ? '; you appear to be more than ~3 nm offshore (federal waters), where federal rules may apply.' : '.');
+  const sp = spot(), rg = sp.water !== 'fresh' && flRegion({ lat: g.lat, lng: g.lng, water: 'inshore' }), here = flRegion(sp);
+  return (rg && here && rg.id !== here.id ? `GPS: you may be in FWC’s ${FL_REGIONS[rg.id].name} region, but these rules are for the spot you picked. Redfish, trout and snook limits differ by region` : 'GPS: you’re in Florida') + (fed ? '; you appear to be more than ~3 nm offshore (federal waters), where federal rules may apply.' : '.');
 }

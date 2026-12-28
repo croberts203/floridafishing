@@ -118,7 +118,7 @@ a.btn{display:inline-block;text-align:center;text-decoration:none;box-sizing:bor
 .leaflet-popup-content{font:13px system-ui;color:#123}.leaflet-popup-content .btn{color:#06221c}
 .cphoto{width:64px;height:48px;object-fit:cover;border-radius:8px;flex:0 0 auto;margin-right:8px;cursor:pointer}
 .photofield{display:flex;align-items:center;flex-wrap:wrap;gap:8px}.photofield img{width:96px;height:72px;object-fit:cover;border-radius:8px}.filebtn{cursor:pointer;display:inline-block}
-nav button{min-width:0}
+nav button{min-width:0}@media(max-width:430px){nav button{font-size:10.5px;padding-left:1px;padding-right:1px}}
 .minimap{height:240px;border-radius:12px;overflow:hidden;margin-top:6px;background:#0d2230}.dpin{font-size:26px;line-height:1;filter:drop-shadow(0 2px 2px rgba(0,0,0,.6))}
 .kvrows{display:grid;gap:6px}.kvrows>div{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid var(--line);padding:4px 0}.kvrows b{text-align:right;font-weight:600}
 .colorbox{margin-top:10px;padding:10px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid var(--line,rgba(255,255,255,.1))}

@@ -256,7 +256,7 @@ function viewForecast() {
   const bedR = res.find(x => x.bed);
   if (bedR) alerts.push(`<b>Bream beds:</b> within a few days of the full moon — check shallow sandy flats for bedding bluegill and shellcracker.`);
   const rs = regStatus(r.sp.id, state.day0 + 43200e3);
-  if (!rs.open) alerts.push(`<b>${esc(r.sp.name)} harvest is closed</b> through ${rs.until} — catch and release only.`);
+  if (!rs.open) alerts.push(`<b>${esc(r.sp.name)} harvest is closed${rs.until ? `</b> through ${rs.until}` : ' here</b>'} — catch and release only.`);
   const sf = safety(sp, state.day0);
   if (sf.f === 0) alerts.push(`<b>Not a boating day for this spot:</b> ${esc(sf.why)} from NWS Jacksonville. See the marine forecast below, or let “Pick a spot” find an inshore option.`);
   if (c.pressure === 'pf') alerts.push(`<b>Post-front:</b> bluebird skies after a front usually slow the bite. Fish slower, deeper, and target the warmest part of the day.`);
@@ -342,16 +342,16 @@ function viewPickSpot() {
 
 function regsCard(spc, sp) {
   const r = REGS[spc.id];
-  if (WEB) { const st = natState(sp || spot()); if (st && st !== 'FL') return `<div class="card"><h2 style="margin:0">Rules: ${esc(spc.name)}</h2>${stateRegsBody(st, sp || spot(), spc.id)}</div>`; }
+  if (WEB) { const st = rulesState(sp || spot()); if (st !== 'FL') return `<div class="card"><h2 style="margin:0">Rules: ${esc(spc.name)}</h2>${stateRegsBody(st, sp || spot(), spc.id)}${allRulesBtn(st, sp)}</div>`; }
   if (!r) return '';
-  const st = regStatus(spc.id, state.day0 + 43200e3);
-  return `<div class="card"><div class="hrow"><h2 style="flex:1;margin:0">Rules: ${esc(spc.name)}</h2>${st.open ? '<span class="score s4" style="font-size:12px">OPEN</span>' : '<span class="score" style="background:var(--bad);color:#fff;font-size:12px">CLOSED</span>'}</div>${regsBody(spc.id, sp)}</div>`;
+  const st = regStatus(spc.id, state.day0 + 43200e3, sp);
+  return `<div class="card"><div class="hrow"><h2 style="flex:1;margin:0">Rules: ${esc(spc.name)}</h2>${st.open ? '<span class="score s4" style="font-size:12px">OPEN</span>' : '<span class="score" style="background:var(--bad);color:#fff;font-size:12px">' + (st.until ? 'CLOSED' : 'RELEASE ONLY') + '</span>'}</div>${regsBody(spc.id, sp)}${WEB ? allRulesBtn() : ''}</div>`;
 }
 function regsBody(id, sp) {
-  if (WEB) { const st = natState(sp || spot()); if (st && st !== 'FL') return stateRegsBody(st, sp || spot(), id); }
-  const r = REGS[id]; if (!r) return '<div class="small muted">No regulation summary for this species — check MyFWC.com.</div>';
+  if (WEB) { const st = rulesState(sp || spot()); if (st !== 'FL') return stateRegsBody(st, sp || spot(), id); }
+  const raw = flRule(id, sp || spot()), r = ruleOn(raw, state.day0 + 43200e3); if (!r) return '<div class="small muted">No regulation summary for this species — check MyFWC.com.</div>';
   return `<div class="grid2" style="margin-top:8px"><div class="kv"><b style="font-size:14px">${esc(r.size)}</b><span>Size</span></div><div class="kv"><b style="font-size:14px">${esc(r.bag)}</b><span>Bag limit</span></div></div>
-   <div class="small" style="margin-top:6px"><b>Season:</b> ${esc(r.season)}${r.notes ? ' · ' + esc(r.notes) : ''}</div>
+   <div class="small" style="margin-top:6px"><b>Season:</b> ${esc(r.season)}${r.notes ? ' · ' + esc(r.notes) : ''}</div>${WEB ? ruleChangeNote(raw) + flNearNote(id, sp || spot()) : ''}
    ${WEB && state.geo ? `<div class="note">${esc(geoRegsNote())}</div>` : ''}<div class="note">${esc(regJurisdiction(sp || spot()))}. Summary checked ${REGS_CHECKED}${r.verify ? ' — <b>not fully confirmed, verify</b>' : ''}. Rules change; confirm at <a href="${esc(r.url)}" target="_blank" rel="noopener">MyFWC.com</a> before keeping fish.</div>`;
 }
 
@@ -431,7 +431,7 @@ function viewSpecies() {
      ${state.fly ? `<h3>Fly kit</h3><div>${esc(fly.kit)}</div>${fly.flies.length ? `<ul class="ls">${fly.flies.map(f => `<li>${esc(f)}</li>`).join('')}</ul>` : ''}<div class="small" style="margin-top:6px">${esc(fly.tips)}</div>${WEB ? flyBench(s.id) : ''}`
         : `<h3>Baits & lures</h3><ul class="ls">${s.bait.map(f => `<li>${esc(f)}</li>`).join('')}</ul>`}
      <h3>How to fish it</h3><div class="small">${esc(s.tips)}</div>
-     <h3>Rules ${regStatus(s.id, state.day0 + 43200e3).open ? '' : '<span class="tag" style="background:var(--bad);color:#fff;border-color:var(--bad)">Closed now</span>'}</h3>${regsBody(s.id)}
+     <h3>Rules ${regStatus(s.id, state.day0 + 43200e3).open ? '' : '<span class="tag" style="background:var(--bad);color:#fff;border-color:var(--bad)">' + (regStatus(s.id, state.day0 + 43200e3).until ? 'Closed now' : 'Release only') + '</span>'}</h3>${regsBody(s.id)}
      <div class="note">Ideal water ${s.temp[1]}–${s.temp[2]}°F.</div>
      <div style="margin-top:10px"><button class="btn sm ghost" data-goto="${s.id}">Forecast this species</button> <button class="btn sm ghost" data-logsp="${s.id}">Log a catch</button></div></div></div>`;
   }).join('');
@@ -564,7 +564,7 @@ confidence is 0–1. Only give estimated_length_in when a ruler or measuring boa
       ${Array.isArray(r.look_alikes) && r.look_alikes.length ? `<h3>Look-alikes</h3><ul class="ls">${r.look_alikes.slice(0, 3).map(l => `<li><b>${esc(l.name)}</b> — ${esc(l.how_to_tell)}</li>`).join('')}</ul>` : ''}
       ${r.estimated_length_in ? `<div class="small" style="margin-top:6px">Estimated length from the ruler: <b>${esc(r.estimated_length_in)}"</b> — measure it yourself before keeping.</div>` : ''}
       ${r.photo_note ? `<div class="note">${esc(r.photo_note)}</div>` : ''}
-      ${id ? `<h3>Rules ${st.open ? '' : '<span class="tag" style="background:var(--bad);color:#fff;border-color:var(--bad)">Closed until ' + esc(st.until) + '</span>'}</h3>${regsBody(id)}` : '<div class="note">Not one of the app’s species — check MyFWC.com for its rules.</div>'}
+      ${id ? `<h3>Rules ${st.open ? '' : '<span class="tag" style="background:var(--bad);color:#fff;border-color:var(--bad)">' + (st.until ? 'Closed until ' + esc(st.until) : 'No harvest') + '</span>'}</h3>${regsBody(id)}` : '<div class="note">Not one of the app’s species — check MyFWC.com for its rules.</div>'}
       <div style="margin-top:10px"><button class="btn" data-idlog="1">Log this catch</button></div>
       <div class="note">Photo ID is a best guess by Claude, not a legal identification. You are responsible for knowing what you keep.</div></div>`;
   } catch (e) {

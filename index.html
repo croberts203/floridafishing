@@ -124,7 +124,7 @@ a.btn{display:inline-block;text-align:center;text-decoration:none;box-sizing:bor
 .leaflet-popup-content{font:13px system-ui;color:#123}.leaflet-popup-content .btn{color:#06221c}
 .cphoto{width:64px;height:48px;object-fit:cover;border-radius:8px;flex:0 0 auto;margin-right:8px;cursor:pointer}
 .photofield{display:flex;align-items:center;flex-wrap:wrap;gap:8px}.photofield img{width:96px;height:72px;object-fit:cover;border-radius:8px}.filebtn{cursor:pointer;display:inline-block}
-nav button{min-width:0}
+nav button{min-width:0}@media(max-width:430px){nav button{font-size:10.5px;padding-left:1px;padding-right:1px}}
 .minimap{height:240px;border-radius:12px;overflow:hidden;margin-top:6px;background:#0d2230}.dpin{font-size:26px;line-height:1;filter:drop-shadow(0 2px 2px rgba(0,0,0,.6))}
 .kvrows{display:grid;gap:6px}.kvrows>div{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid var(--line);padding:4px 0}.kvrows b{text-align:right;font-weight:600}
 .colorbox{margin-top:10px;padding:10px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid var(--line,rgba(255,255,255,.1))}
@@ -764,24 +764,26 @@ const GENERIC_WHERE = {
   king: 'Nearshore reefs, piers and bait schools.', mahi: 'Weed lines and floating debris offshore.', reef: 'Nearshore and offshore reefs and wrecks.', catfish: 'River channels, bridges and holes.',
 };
 
-// Florida recreational regulations relevant to NE Florida (Nassau–St. Johns). Checked against FWC sources on 2026-11-19.
+// Florida recreational regulations. REGS holds statewide rules, with Northeast Florida values where a rule is regional;
+// FL_REGIONAL below replaces those by FWC management region / coast. Checked against each FWC species page on 2026-12-28.
 // closed: [[startMonth, startDay, endMonth, endDay]] (1-based, inclusive). Always confirm at MyFWC.com before keeping fish.
-const REGS_CHECKED = '2026-11-19';
+const REGS_CHECKED = '2026-12-28';
 const REGS = {
+  snook: { size: '28–32" total length (slot)', bag: '1 per person', season: 'Closed Dec 15 – Jan 31 and Jun 1 – Aug 31', closed: [[12, 15, 1, 31], [6, 1, 8, 31]], notes: 'Hook and line only. A snook permit is required along with your saltwater license.', url: 'https://myfwc.com/fishing/saltwater/recreational/snook/' },
   redfish: { size: '18–27" total length (slot)', bag: '1 per person, 4 per vessel', season: 'Open year-round', notes: 'Northeast management region. Hook-and-line only; no gigging, spearing or snatching.', url: 'https://myfwc.com/fishing/saltwater/recreational/red-drum/' },
   trout: { size: '15–19" total length (slot)', bag: '3 per person', season: 'Open year-round', notes: 'Northeast region rules in effect since Apr 1, 2026 — no over-slot fish allowed in this region.', url: 'https://myfwc.com/fishing/saltwater/recreational/spotted-seatrout/' },
   flounder: { size: '14" total length minimum', bag: '5 per person', season: 'Closed Oct 15 – Nov 30', closed: [[10, 15, 11, 30]], notes: 'Applies in state and federal waters off Florida (all flounder species).', url: 'https://myfwc.com/fishing/saltwater/recreational/flounder/' },
   blackdrum: { size: '14–24" total length (slot)', bag: '5 per person, may include one over 24"', season: 'Open year-round', notes: 'Snatching prohibited.', url: 'https://myfwc.com/fishing/saltwater/recreational/black-drum/' },
   sheepshead: { size: '12" total length minimum', bag: '8 per person; 50 per vessel in March & April', season: 'Open year-round', notes: 'State rules extend into federal waters.', url: 'https://myfwc.com/fishing/saltwater/recreational/sheepshead/' },
-  pompano: { size: '11" fork length minimum', bag: '6 per person', season: 'Open year-round', notes: 'Hook and line, cast net, and beach or haul seine only.', url: 'https://myfwc.com/fishing/saltwater/recreational/' },
+  pompano: { size: '11" fork length minimum', bag: '6 per person', season: 'Open year-round', notes: 'Hook and line, cast net, and beach or haul seine only.', url: 'https://myfwc.com/fishing/saltwater/recreational/permit/' },
   whiting: { size: 'None', bag: 'Not individually regulated — up to 100 lb per person with a recreational license', season: 'Open year-round', notes: 'Southern kingfish is not individually regulated in Florida state waters.', url: 'https://myfwc.com/fishing/saltwater/recreational/' },
-  bluefish: { size: '12" fork length minimum', bag: 'Check FWC — Atlantic limits were reduced', season: 'Open year-round', notes: 'Bag limit not confirmed in this app; verify before keeping.', url: 'https://myfwc.com/fishing/saltwater/recreational/' , verify: true },
+  bluefish: { size: '12" fork length minimum', bag: '3 per person', season: 'Open year-round', notes: 'Atlantic state waters, Nassau through Miami-Dade.', url: 'https://myfwc.com/fishing/saltwater/recreational/bluefish/' },
   cobia: { size: '36" fork length minimum', bag: '1 per person or 2 per vessel, whichever is less', season: 'Open year-round', notes: 'Gulf and Atlantic state waters.', url: 'https://myfwc.com/fishing/saltwater/recreational/cobia/' },
-  tarpon: { size: '—', bag: 'Catch and release only (one $50 harvest tag per year, only for a potential IGFA record)', season: 'Open year-round', notes: 'Tarpon over 40" must stay in the water during release.', url: 'https://myfwc.com/fishing/saltwater/recreational/' },
-  spanish: { size: '12" fork length minimum', bag: '15 per person', season: 'Open year-round', notes: '', url: 'https://myfwc.com/fishing/saltwater/recreational/' },
-  king: { size: '24" fork length minimum', bag: 'Atlantic: 2 per person (per FWC 2024 summary) — verify', season: 'Open year-round', notes: 'Federal rules apply beyond 3 nm.', url: 'https://myfwc.com/fishing/saltwater/recreational/', verify: true },
-  tripletail: { size: '18" total length minimum', bag: '2 per person', season: 'Open year-round', notes: 'Hook and line only; no snatch hooks.', url: 'https://myfwc.com/fishing/saltwater/recreational/' },
-  mahi: { size: '20" fork length minimum (Atlantic)', bag: '5 per person, 30 per private vessel (Atlantic)', season: 'Open year-round', notes: '', url: 'https://myfwc.com/fishing/saltwater/recreational/' },
+  tarpon: { size: '—', bag: 'Catch and release only (one $50 harvest tag per year, only for a potential IGFA record)', season: 'Catch and release, open year-round', noKeep: true, notes: 'Tarpon over 40" must stay in the water during release.', url: 'https://myfwc.com/fishing/saltwater/recreational/tarpon/' },
+  spanish: { size: '12" fork length minimum', bag: '15 per person', season: 'Open year-round', notes: '', url: 'https://myfwc.com/fishing/saltwater/recreational/spanish-mackerel/' },
+  king: { size: '24" fork length minimum', bag: '2 per person', season: 'Open year-round', notes: 'Atlantic state waters. Hook and line or spearing only.', url: 'https://myfwc.com/fishing/saltwater/recreational/king-mackerel/' },
+  tripletail: { size: '18" total length minimum', bag: '2 per person', season: 'Open year-round', notes: 'Hook and line only; no snatch hooks.', url: 'https://myfwc.com/fishing/saltwater/recreational/tripletail/' },
+  mahi: { size: '20" fork length minimum (Atlantic)', bag: '5 per person, 30 per private vessel (Atlantic)', season: 'Open year-round', notes: '', url: 'https://myfwc.com/fishing/saltwater/recreational/dolphinfish/' },
   jack: { size: 'None', bag: 'Unregulated species', season: 'Open year-round', notes: '', url: 'https://myfwc.com/fishing/saltwater/recreational/' },
   reef: { size: 'Varies by species', bag: 'Varies — snapper/grouper aggregates', season: 'Several species have closed or very short seasons (e.g., red snapper, gag/black grouper)', notes: 'Too many species and changes to list here — check FWC/federal rules before every trip.', url: 'https://myfwc.com/fishing/saltwater/recreational/', verify: true },
   bass: { size: 'No minimum; only 1 may be 16" or longer', bag: '5 black bass per day', season: 'Open year-round', notes: 'Some lakes and Fish Management Areas have special rules.', url: 'https://myfwc.com/fishing/freshwater/regulations/general/' },
@@ -792,36 +794,118 @@ const REGS = {
   shad: { size: 'None', bag: '10 per day (American, hickory, Alabama shad & blueback herring combined)', season: 'Open year-round', notes: 'Hook and line only.', url: 'https://myfwc.com/fishing/freshwater/regulations/general/' },
   catfish: { size: 'None statewide', bag: 'Nongame fish — no statewide bag limit in fresh water', season: 'Open year-round', notes: 'Special rules on some Fish Management Areas; verify.', url: 'https://myfwc.com/fishing/freshwater/regulations/general/', verify: true },
 };
-function regStatus(id, t, sp) {
-  if (typeof WEB_BUILD !== 'undefined') {
-    const where = sp || spot(), st = natState(where);
-    if (st && typeof SE_REGS !== 'undefined' && SE_REGS[st]) { const until = seClosed(SE_REGS[st].sp[id], t, where); return until ? { open: false, until } : { open: true }; }
-    if (st && st !== 'FL') return { open: true };
+// FWC saltwater management regions (red drum, spotted seatrout and snook pages, read 2026-12-28).
+const FL_REGIONS = {
+  ne: { name: 'Northeast', span: 'Georgia border to New Smyrna Beach (Lytle Ave / South Causeway), plus the St. Johns River', coast: 'atl' },
+  irl: { name: 'Indian River Lagoon', span: 'New Smyrna Beach (Lytle Ave / South Causeway) to the Martin–Palm Beach county line', coast: 'atl' },
+  se: { name: 'Southeast', span: 'Martin–Palm Beach county line to the Miami-Dade–Monroe line', coast: 'atl' },
+  sw: { name: 'Southwest', span: 'near Vanderbilt Beach Rd (Collier) around the Florida Keys to the Monroe–Miami-Dade line', coast: 'gulf' },
+  ch: { name: 'Charlotte Harbor', span: 'near the Venice airport to near Vanderbilt Beach Rd (Collier)', coast: 'gulf' },
+  sb: { name: 'Sarasota Bay', span: 'State Road 64 (Manatee) to near the Venice airport', coast: 'gulf' },
+  tb: { name: 'Tampa Bay', span: 'Fred Howard Park (Pinellas–Pasco line) to State Road 64 (Manatee)', coast: 'gulf' },
+  bb: { name: 'Big Bend', span: 'near Alligator Point (Franklin) to Fred Howard Park (Pinellas–Pasco line)', coast: 'gulf' },
+  pan: { name: 'Panhandle', span: 'Alabama border to near Alligator Point (Franklin)', coast: 'gulf' },
+};
+const inFLBox = sp => !!sp && sp.lat != null && sp.lat > 24 && sp.lng > -87.52 && sp.lng < -79 && (sp.lat < 30.55 || (sp.lat < 30.71 && sp.lng > -82.1));
+// Which region a saltwater spot is in. `near` names the next region when the spot is within about 5 miles of the line.
+function flRegion(sp) {
+  if (!sp || sp.lat == null || sp.water === 'fresh') return null;
+  const { lat, lng } = sp, N = .075;
+  const atl = lat >= 28 ? lng > -82.15 : lat >= 26 ? lng > -81.2 : lat >= 25.35 ? lng > -80.87 : false;
+  const pick = (list) => { // [[id, southern edge], ...] north to south
+    for (let i = 0; i < list.length; i++) if (lat >= list[i][1] || i === list.length - 1) {
+      const near = i && list[i - 1][1] - lat < N ? list[i - 1][0] : lat - list[i][1] < N && list[i + 1] ? list[i + 1][0] : null;
+      return { id: list[i][0], near };
+    }
+  };
+  if (atl) {
+    if (lat >= 28 && lng < -81.05) return { id: 'ne', near: null }; // St. Johns River
+    return pick([['ne', 29.0293], ['irl', 26.97], ['se', 25.35], ['sw', -90]]);
   }
-  const r = REGS[id]; if (!r || !r.closed) return { open: true };
+  if (lat < 25.35 && lng > -80.87) return { id: 'sw', near: lat > 25.15 ? 'se' : null };
+  const W = -84.3467; // 84°20.8' W, near Alligator Point
+  if (lat > 28.6 && lng < -83.9) {
+    const och = lat > 29.94 && lng > -84.55; // Ochlockonee Bay and River count as Big Bend
+    const west = lng < W && !och;
+    return { id: west ? 'pan' : 'bb', near: Math.abs(lng - W) < N || (och && lng < W) ? (west ? 'bb' : 'pan') : null };
+  }
+  return pick([['bb', 28.1558], ['tb', 27.4986], ['sb', 27.0788], ['ch', 26.2538], ['sw', -90]]);
+}
+const FL_REGIONAL = {
+  redfish: rg => rg === 'irl'
+    ? { size: 'None may be kept', bag: 'Catch and release only', season: 'No harvest in the Indian River Lagoon region', noKeep: true, notes: 'Applies from New Smyrna Beach to the Martin–Palm Beach county line.' }
+    : { bag: ['ne', 'bb', 'pan'].includes(rg) ? '1 per person, 4 per vessel' : '1 per person, 2 per vessel', notes: 'Hook and line or cast net only.' },
+  trout: rg => ({
+    bag: rg === 'bb' ? '5 per person' : rg === 'irl' ? '2 per person' : '3 per person',
+    ...(rg === 'pan' ? { season: 'Closed in February', closed: [[2, 1, 2, 29]] } : rg === 'irl' ? { season: 'Closed Nov 1 – Dec 31', closed: [[11, 1, 12, 31]] } : {}),
+    notes: ['ne', 'irl'].includes(rg) ? 'No fish over 19" may be kept in this region.' : 'One fish over 19" per vessel (or per person from shore) is allowed and counts in the bag.',
+  }),
+  snook: rg => {
+    if (['ne', 'irl', 'se'].includes(rg)) return { size: '28–32" total length (slot)', season: 'Closed Dec 15 – Jan 31 and Jun 1 – Aug 31', closed: [[12, 15, 1, 31], [6, 1, 8, 31]] };
+    return ['ch', 'sw'].includes(rg)
+      ? { size: '28–33" total length (slot)', season: 'Closed Dec 1 – end of Feb and May 1 – Sep 30', closed: [[12, 1, 2, 29], [5, 1, 9, 30]] }
+      : { size: '28–33" total length (slot)', season: 'Closed Dec 1 – end of Feb and May 1 – Aug 31', closed: [[12, 1, 2, 29], [5, 1, 8, 31]] };
+  },
+  bluefish: rg => FL_REGIONS[rg].coast === 'gulf' ? { bag: '10 per person', notes: 'Gulf waters, including Monroe County.' } : {},
+  king: rg => FL_REGIONS[rg].coast === 'gulf' ? { bag: '3 per person', notes: 'Gulf state waters and all of Monroe County. Hook and line or spearing only.' } : {},
+  mahi: (rg, sp) => FL_REGIONS[rg].coast !== 'gulf' ? {} : rg === 'sw' && sp.lng > -82 && sp.lat < 25.4
+    ? { notes: 'Atlantic side limits shown. On the Gulf side: no minimum size, 10 per person or 60 per vessel.' }
+    : { size: 'No minimum (Gulf state waters)', bag: '10 per person or 60 per vessel, whichever is less' },
+};
+const FL_BY_REGION_ONLY = ['redfish', 'trout', 'snook'];
+// The Florida rule for a species at a spot, on a date
+function flRule(id, sp) {
+  const base = REGS[id]; if (!base) return null;
+  const rg = flRegion(sp), f = rg && FL_REGIONAL[id];
+  return f ? { ...base, ...f(rg.id, sp) } : base;
+}
+// A rule can carry next: { from: 'YYYY-MM-DD', ...new values }. From that date the new values replace the old ones by themselves.
+const ymdOf = t => { const d = new Date(t); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+function ruleOn(r, t) {
+  if (!r || !r.next || ymdOf(t) < r.next.from) return r;
+  const { next, ...old } = r, { from, ...nu } = next;
+  return { ...old, ...nu };
+}
+function closedUntil(ranges, t) {
   const d = new Date(t), md = (d.getMonth() + 1) * 100 + d.getDate();
-  for (const [sm, sd, em, ed] of r.closed) {
+  for (const [sm, sd, em, ed] of ranges || []) {
     const a = sm * 100 + sd, b = em * 100 + ed;
-    if (a <= b ? (md >= a && md <= b) : (md >= a || md <= b)) return { open: false, until: `${['', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][em]} ${ed}` };
+    if (a <= b ? (md >= a && md <= b) : (md >= a || md <= b)) return em === 2 && ed >= 28 ? 'the end of February' : `${['', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][em]} ${ed}`;
   }
-  return { open: true };
+  return null;
+}
+// { open } or { open: false, until } — until is null when there is no reopening date (catch and release, or season not announced)
+function regStatus(id, t, sp) {
+  const where = sp || spot(), web = typeof WEB_BUILD !== 'undefined', st = web ? rulesState(where) : 'FL';
+  if (web && st !== 'FL') {
+    const se = st && !['fresh', 'greatlakes'].includes(where.water) && SE_REGS[st], r = se && ruleOn(se.sp[id], t);
+    if (!r) return { open: true };
+    if (r.noKeep) return { open: false, until: null };
+    const until = seClosed(r, t, where); return until ? { open: false, until } : { open: true };
+  }
+  const r = ruleOn(flRule(id, where), t); if (!r) return { open: true };
+  if (r.noKeep) return { open: false, until: null };
+  const until = closedUntil(r.closed, t);
+  return until ? { open: false, until } : { open: true };
 }
 function regJurisdiction(spot) {
   if (spot.water === 'fresh') return 'Florida freshwater rules (statewide)';
   if (spot.water === 'offshore') return 'Federal waters (beyond 3 nm in the Atlantic) — FWC rules shown where they extend; federal rules may be stricter';
-  return 'Florida Atlantic state waters, Northeast Florida management regions';
+  const rg = flRegion(spot); if (!rg) return 'Florida state waters';
+  const R = FL_REGIONS[rg.id];
+  return `Florida state waters, FWC ${R.name} region: ${R.span}`;
 }
 
-// Saltwater rules for Georgia, the Carolinas and the Gulf states (state waters). Checked 2026-11-23 against:
+// Saltwater rules for Georgia, the Carolinas and the Gulf states (state waters). Re-checked 2026-12-28 (Louisiana: 2026-11-23) against:
 //  AL: outdooralabama.com size & creel page (2026) · MS: dmr.ms.gov recreational limits · LA: LDWF 2026 regulations (eRegulations, updated Oct 5 2026)
 //  TX: TPWD Outdoor Annual, valid Sep 1 2026 – Aug 31 2027
 //  GA: coastalgadnr.org/limits · SC: SCDNR 2026-27 guide (eregulations.com/southcarolina, updated Aug 11 2026; red drum law effective Jul 1 2026)
 //  NC: DMF Recreational Size and Bag Limits (effective Nov 1 2026). Rules change often — the app always links the agency page.
 // closed: [[startMonth, startDay, endMonth, endDay]] like regs.js; latMax/latMin limit a closure to part of the coast.
-const SE_REGS_CHECKED = '2026-11-23';
+const SE_REGS_CHECKED = '2026-12-28'; // a state's own `checked` date wins
 const SE_REGS = {
   GA: { agency: 'Georgia DNR Coastal Resources Division', url: 'https://coastalgadnr.org/limits', note: 'Georgia fishing license plus the free Saltwater Information Program (SIP) permit required.', sp: {
-    redfish: { size: '14–23" TL (slot)', bag: '5 per person', season: 'Open year-round', notes: 'Gamefish — rod and reel only. Changing Jan 1, 2027 to 3 per person and a 15–24" slot.' },
+    redfish: { size: '14–23" TL (slot)', bag: '5 per person', season: 'Open year-round', notes: 'Gamefish — rod and reel only.', next: { from: '2027-01-01', size: '15–24" TL (slot)', bag: '3 per person' } },
     trout: { size: '14" TL minimum', bag: '15 per person', season: 'Open year-round' },
     flounder: { size: '12" TL minimum', bag: '15 per person', season: 'Open year-round' },
     sheepshead: { size: '10" FL minimum', bag: '15 per person', season: 'Open year-round' },
@@ -856,14 +940,14 @@ const SE_REGS = {
   NC: { agency: 'N.C. Division of Marine Fisheries', url: 'https://deq.nc.gov/about/divisions/marine-fisheries/rules-proclamations-and-size-and-bag-limits/recreational-size-and', note: 'Coastal Recreational Fishing License required. Harvest of red drum, flounder, spotted seatrout, weakfish and striped bass must be reported to DMF.', sp: {
     redfish: { size: '18–27" TL (slot)', bag: '1 per person', season: 'Open year-round', notes: 'No gigging, spearing or gaffing.' },
     trout: { size: '14–20" TL, plus 1 over 26"', bag: '3 per person', season: 'Open (closes through June 30 after a major cold stun)', notes: 'DMF closes speckled trout after significant cold-stun events — check before keeping fish in winter.', verify: true },
-    flounder: { size: '15" TL minimum', bag: '1 per person', season: '2026 season was Sep 1–14 only — closed now', closed: [[9, 15, 8, 31]], notes: 'All flounder species. Seasons are set each year by proclamation.' },
+    flounder: { size: '15" TL minimum', bag: '1 per person', season: 'Closed. The 2026 season was Sep 1–14; no 2027 season was announced when we checked', noKeep: true, notes: 'All flounder species. Seasons are set each year by proclamation.' },
     sheepshead: { size: '14" TL minimum', bag: '5 per person', season: 'Open year-round' },
     blackdrum: { size: '14–25" TL (slot)', bag: '10 per person; may include 1 over 25"', season: 'Open year-round' },
     cobia: { size: 'Set by proclamation', bag: 'Set by proclamation', season: 'See the current DMF cobia proclamation', verify: true },
     spanish: { size: '12" FL minimum', bag: '15 per person', season: 'Open year-round' },
     king: { size: '24" FL minimum', bag: '3 per person', season: 'Open year-round' },
     bluefish: { size: 'None', bag: '5 per person (7 on for-hire boats)', season: 'Open year-round' },
-    tarpon: { size: '—', bag: 'Unlawful to possess', season: 'Catch and release only' },
+    tarpon: { size: '—', bag: 'Unlawful to possess', season: 'Catch and release only', noKeep: true },
     weakfish: { size: '12" TL minimum', bag: '1 per person', season: 'Open year-round' },
     striper: { size: 'Ocean: 28–31" TL slot', bag: 'Ocean: 1 per person', season: 'Albemarle Sound area currently closed; inland and ocean rules differ — check DMF', verify: true },
     mahi: { size: 'None', bag: '10 per person, 54 per trip', season: 'Open year-round' },
@@ -896,7 +980,7 @@ const SE_REGS = {
     pompano: { size: 'None', bag: 'No limit', season: 'Open year-round' },
     mahi: { size: 'None', bag: 'No limit', season: 'Open year-round' },
   } },
-  LA: { agency: 'Louisiana Dept. of Wildlife and Fisheries', url: 'https://www.wlf.louisiana.gov/page/recreational-fishing-regulations', note: 'Basic and saltwater licenses required. Captains and crew on charters may not keep red drum or speckled trout. A Recreational Offshore Landing Permit is needed for cobia, amberjack, mahi and other offshore species.', sp: {
+  LA: { checked: '2026-11-23', agency: 'Louisiana Dept. of Wildlife and Fisheries', url: 'https://www.wlf.louisiana.gov/page/recreational-fishing-regulations', note: 'Basic and saltwater licenses required. Captains and crew on charters may not keep red drum or speckled trout. A Recreational Offshore Landing Permit is needed for cobia, amberjack, mahi and other offshore species.', sp: {
     redfish: { size: '18–27" TL (slot)', bag: '4 per person', season: 'Open year-round', notes: 'None over 27". Possession in federal waters prohibited.' },
     trout: { size: '13–20" TL', bag: '15 per person, no more than 2 over 20"', season: 'Open year-round' },
     flounder: { size: 'None', bag: '10 per person', season: 'No possession Oct 15 – Nov 30', closed: [[10, 15, 11, 30]] },
@@ -924,12 +1008,7 @@ const SE_REGS = {
 function seClosed(rule, t, sp) {
   if (!rule || !rule.closed) return null;
   if (rule.latMax && sp && sp.lat != null && sp.lat > rule.latMax) return null;
-  const d = new Date(t), md = (d.getMonth() + 1) * 100 + d.getDate();
-  for (const [sm, sd, em, ed] of rule.closed) {
-    const a = sm * 100 + sd, b = em * 100 + ed;
-    if (a <= b ? (md >= a && md <= b) : (md >= a || md <= b)) return `${['', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][em]} ${ed}`;
-  }
-  return null;
+  return closedUntil(rule.closed, t);
 }
 
 // Forecast engine: spot tides, per-sample features, species scoring, catch-log patterns.
@@ -1518,10 +1597,10 @@ function geoRegsNote() {
   const g = state.geo; if (!g) return '';
   const inFL = g.lat > 24.4 && g.lat < 31.1 && g.lng > -87.7 && g.lng < -79.8;
   if (!inFL) return 'Your GPS shows you outside Florida — these are Florida rules; check the rules where you are.';
-  const ne = g.lat >= 29.2 && g.lng > -82.2;
   // rough Atlantic 3-nm line near NE Florida: coastline ~ -81.39° at Jax; 3 nm ≈ 0.058° of longitude
   const fed = g.lng > -81.33 && g.lat > 29.5 && g.lat < 30.75;
-  return (ne ? 'GPS: you’re in Northeast Florida' : 'GPS: you’re outside the Northeast region — some saltwater limits (redfish, trout) differ by region') + (fed ? '; you appear to be more than ~3 nm offshore (federal waters), where federal rules may apply.' : '.');
+  const sp = spot(), rg = sp.water !== 'fresh' && flRegion({ lat: g.lat, lng: g.lng, water: 'inshore' }), here = flRegion(sp);
+  return (rg && here && rg.id !== here.id ? `GPS: you may be in FWC’s ${FL_REGIONS[rg.id].name} region, but these rules are for the spot you picked. Redfish, trout and snook limits differ by region` : 'GPS: you’re in Florida') + (fed ? '; you appear to be more than ~3 nm offshore (federal waters), where federal rules may apply.' : '.');
 }
 
 // ===== Nationwide data for the website: spots anywhere in the US, NOAA tides, auto weather, NWS marine =====
@@ -1533,7 +1612,29 @@ const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v ? JS
 const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } };
 const ymdStr = d => d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
 async function getJSON(url, opts) { const r = await fetch(url, opts); if (!r.ok) throw new Error(r.status + ' ' + url); return r.json(); }
-function once(key, fn) { if (NAT.pending.has(key)) return; NAT.pending.add(key); Promise.resolve().then(fn).catch(e => console.warn(key, e)).finally(() => { NAT.pending.delete(key); dayCache.clear(); render(); }); }
+// One request per key at a time. After a failure wait 30 s, then 1, 2 and at most 5 min before asking again, so a weak
+// signal doesn't make the page retry and redraw without a break. Coming back online retries straight away.
+const ONCE_FAIL = {}; let onceTimer = null;
+function once(key, fn) {
+  const f = ONCE_FAIL[key];
+  if (NAT.pending.has(key) || (f && Date.now() < f.next)) return;
+  NAT.pending.add(key);
+  Promise.resolve().then(fn).then(() => { delete ONCE_FAIL[key]; }, e => {
+    console.warn(key, e);
+    const n = (f ? f.n : 0) + 1, wait = Math.min(300e3, 30e3 * 2 ** (n - 1));
+    ONCE_FAIL[key] = { n, next: Date.now() + wait };
+    onceRetry(wait);
+  }).finally(() => { NAT.pending.delete(key); dayCache.clear(); render(); });
+}
+function onceRetry(wait) {
+  if (onceTimer) return;
+  onceTimer = setTimeout(() => {
+    onceTimer = null;
+    if (document.hidden || /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '')) return onceRetry(15e3);
+    dayCache.clear(); render();
+  }, wait + 500);
+}
+if (typeof window !== 'undefined') window.addEventListener('online', () => { for (const k in ONCE_FAIL) delete ONCE_FAIL[k]; dayCache.clear(); render(); });
 
 // ---- Tides (NOAA CO-OPS via our Supabase proxy) ----
 function natTideExtremes(stationId) {
@@ -2066,7 +2167,7 @@ function viewForecast() {
   const bedR = res.find(x => x.bed);
   if (bedR) alerts.push(`<b>Bream beds:</b> within a few days of the full moon — check shallow sandy flats for bedding bluegill and shellcracker.`);
   const rs = regStatus(r.sp.id, state.day0 + 43200e3);
-  if (!rs.open) alerts.push(`<b>${esc(r.sp.name)} harvest is closed</b> through ${rs.until} — catch and release only.`);
+  if (!rs.open) alerts.push(`<b>${esc(r.sp.name)} harvest is closed${rs.until ? `</b> through ${rs.until}` : ' here</b>'} — catch and release only.`);
   const sf = safety(sp, state.day0);
   if (sf.f === 0) alerts.push(`<b>Not a boating day for this spot:</b> ${esc(sf.why)} from NWS Jacksonville. See the marine forecast below, or let “Pick a spot” find an inshore option.`);
   if (c.pressure === 'pf') alerts.push(`<b>Post-front:</b> bluebird skies after a front usually slow the bite. Fish slower, deeper, and target the warmest part of the day.`);
@@ -2152,16 +2253,16 @@ function viewPickSpot() {
 
 function regsCard(spc, sp) {
   const r = REGS[spc.id];
-  if (WEB) { const st = natState(sp || spot()); if (st && st !== 'FL') return `<div class="card"><h2 style="margin:0">Rules: ${esc(spc.name)}</h2>${stateRegsBody(st, sp || spot(), spc.id)}</div>`; }
+  if (WEB) { const st = rulesState(sp || spot()); if (st !== 'FL') return `<div class="card"><h2 style="margin:0">Rules: ${esc(spc.name)}</h2>${stateRegsBody(st, sp || spot(), spc.id)}${allRulesBtn(st, sp)}</div>`; }
   if (!r) return '';
-  const st = regStatus(spc.id, state.day0 + 43200e3);
-  return `<div class="card"><div class="hrow"><h2 style="flex:1;margin:0">Rules: ${esc(spc.name)}</h2>${st.open ? '<span class="score s4" style="font-size:12px">OPEN</span>' : '<span class="score" style="background:var(--bad);color:#fff;font-size:12px">CLOSED</span>'}</div>${regsBody(spc.id, sp)}</div>`;
+  const st = regStatus(spc.id, state.day0 + 43200e3, sp);
+  return `<div class="card"><div class="hrow"><h2 style="flex:1;margin:0">Rules: ${esc(spc.name)}</h2>${st.open ? '<span class="score s4" style="font-size:12px">OPEN</span>' : '<span class="score" style="background:var(--bad);color:#fff;font-size:12px">' + (st.until ? 'CLOSED' : 'RELEASE ONLY') + '</span>'}</div>${regsBody(spc.id, sp)}${WEB ? allRulesBtn() : ''}</div>`;
 }
 function regsBody(id, sp) {
-  if (WEB) { const st = natState(sp || spot()); if (st && st !== 'FL') return stateRegsBody(st, sp || spot(), id); }
-  const r = REGS[id]; if (!r) return '<div class="small muted">No regulation summary for this species — check MyFWC.com.</div>';
+  if (WEB) { const st = rulesState(sp || spot()); if (st !== 'FL') return stateRegsBody(st, sp || spot(), id); }
+  const raw = flRule(id, sp || spot()), r = ruleOn(raw, state.day0 + 43200e3); if (!r) return '<div class="small muted">No regulation summary for this species — check MyFWC.com.</div>';
   return `<div class="grid2" style="margin-top:8px"><div class="kv"><b style="font-size:14px">${esc(r.size)}</b><span>Size</span></div><div class="kv"><b style="font-size:14px">${esc(r.bag)}</b><span>Bag limit</span></div></div>
-   <div class="small" style="margin-top:6px"><b>Season:</b> ${esc(r.season)}${r.notes ? ' · ' + esc(r.notes) : ''}</div>
+   <div class="small" style="margin-top:6px"><b>Season:</b> ${esc(r.season)}${r.notes ? ' · ' + esc(r.notes) : ''}</div>${WEB ? ruleChangeNote(raw) + flNearNote(id, sp || spot()) : ''}
    ${WEB && state.geo ? `<div class="note">${esc(geoRegsNote())}</div>` : ''}<div class="note">${esc(regJurisdiction(sp || spot()))}. Summary checked ${REGS_CHECKED}${r.verify ? ' — <b>not fully confirmed, verify</b>' : ''}. Rules change; confirm at <a href="${esc(r.url)}" target="_blank" rel="noopener">MyFWC.com</a> before keeping fish.</div>`;
 }
 
@@ -2241,7 +2342,7 @@ function viewSpecies() {
      ${state.fly ? `<h3>Fly kit</h3><div>${esc(fly.kit)}</div>${fly.flies.length ? `<ul class="ls">${fly.flies.map(f => `<li>${esc(f)}</li>`).join('')}</ul>` : ''}<div class="small" style="margin-top:6px">${esc(fly.tips)}</div>${WEB ? flyBench(s.id) : ''}`
         : `<h3>Baits & lures</h3><ul class="ls">${s.bait.map(f => `<li>${esc(f)}</li>`).join('')}</ul>`}
      <h3>How to fish it</h3><div class="small">${esc(s.tips)}</div>
-     <h3>Rules ${regStatus(s.id, state.day0 + 43200e3).open ? '' : '<span class="tag" style="background:var(--bad);color:#fff;border-color:var(--bad)">Closed now</span>'}</h3>${regsBody(s.id)}
+     <h3>Rules ${regStatus(s.id, state.day0 + 43200e3).open ? '' : '<span class="tag" style="background:var(--bad);color:#fff;border-color:var(--bad)">' + (regStatus(s.id, state.day0 + 43200e3).until ? 'Closed now' : 'Release only') + '</span>'}</h3>${regsBody(s.id)}
      <div class="note">Ideal water ${s.temp[1]}–${s.temp[2]}°F.</div>
      <div style="margin-top:10px"><button class="btn sm ghost" data-goto="${s.id}">Forecast this species</button> <button class="btn sm ghost" data-logsp="${s.id}">Log a catch</button></div></div></div>`;
   }).join('');
@@ -2374,7 +2475,7 @@ confidence is 0–1. Only give estimated_length_in when a ruler or measuring boa
       ${Array.isArray(r.look_alikes) && r.look_alikes.length ? `<h3>Look-alikes</h3><ul class="ls">${r.look_alikes.slice(0, 3).map(l => `<li><b>${esc(l.name)}</b> — ${esc(l.how_to_tell)}</li>`).join('')}</ul>` : ''}
       ${r.estimated_length_in ? `<div class="small" style="margin-top:6px">Estimated length from the ruler: <b>${esc(r.estimated_length_in)}"</b> — measure it yourself before keeping.</div>` : ''}
       ${r.photo_note ? `<div class="note">${esc(r.photo_note)}</div>` : ''}
-      ${id ? `<h3>Rules ${st.open ? '' : '<span class="tag" style="background:var(--bad);color:#fff;border-color:var(--bad)">Closed until ' + esc(st.until) + '</span>'}</h3>${regsBody(id)}` : '<div class="note">Not one of the app’s species — check MyFWC.com for its rules.</div>'}
+      ${id ? `<h3>Rules ${st.open ? '' : '<span class="tag" style="background:var(--bad);color:#fff;border-color:var(--bad)">' + (st.until ? 'Closed until ' + esc(st.until) : 'No harvest') + '</span>'}</h3>${regsBody(id)}` : '<div class="note">Not one of the app’s species — check MyFWC.com for its rules.</div>'}
       <div style="margin-top:10px"><button class="btn" data-idlog="1">Log this catch</button></div>
       <div class="note">Photo ID is a best guess by Claude, not a legal identification. You are responsible for knowing what you keep.</div></div>`;
   } catch (e) {
@@ -5752,7 +5853,7 @@ viewMarine = function () {
   const mf = natMarineFor(sp, state.day0);
   if (!mf) {
     const loading = NAT.pending.size > 0;
-    return `<div class="card" id="marine"><h2>Small craft advisory & seas</h2><div class="small muted">${loading ? 'Loading the NWS marine forecast for this spot…' : 'No NWS coastal or Great Lakes forecast found for this spot.'} ${link}</div></div>`;
+    return `<div class="card" id="marine"><h2>Small craft advisory & seas</h2><div class="small muted">${loading ? 'Loading the NWS marine forecast for this spot…' : Object.keys(ONCE_FAIL).length ? 'Couldn’t load the NWS marine forecast right now, so advisories aren’t shown. Check the NWS page before you go:' : 'No NWS coastal or Great Lakes forecast found for this spot.'} ${link}</div></div>`;
   }
   const pr = p => `<div class="win" style="border-color:${p.gale ? 'var(--bad)' : p.sca ? 'var(--accent2)' : 'var(--accent)'}"><b>${esc(p.name)}</b> ${p.gale ? '<span class="tag" style="background:var(--bad);color:#fff;border-color:var(--bad)">Gale+</span>' : p.sca ? '<span class="tag hot">SCA</span>' : ''}<div class="small">${esc(p.wind)}${p.ktLo != null ? ` (${Math.round(p.ktLo * 1.15)}–${Math.round(p.ktHi * 1.15)} mph)` : ''}</div><div class="small">${esc(p.seas || '')}</div>${p.icw ? `<div class="small muted">${esc(p.icw)}</div>` : ''}</div>`;
   const zoneOpts = Object.values(mf.zones).sort((a, b) => a.id.localeCompare(b.id)).map(z => `<option value="${esc(z.id)}" ${z.id === mf.zone.id ? 'selected' : ''}>${esc(z.id)} — ${esc(z.name.slice(0, 70))}</option>`).join('');
@@ -5764,16 +5865,53 @@ viewMarine = function () {
 };
 
 // ---- Rules for whichever state the spot is in ----
+// State for the rules: the NWS lookup, or Florida when the position is clearly there. null = not known (never guess Florida).
+function rulesState(sp) { return natState(sp) || (sp && sp.lat == null ? 'FL' : inFLBox(sp) ? 'FL' : null); }
+function ruleChangeNote(raw) {
+  const n = raw && raw.next; if (!n) return '';
+  const [y, m, d] = n.from.split('-').map(Number), when = `${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][m - 1]} ${d}, ${y}`;
+  const today = ymdOf(state.day0 + 43200e3); if (today >= n.from) return `<div class="note">New limits in effect since ${when}.</div>`;
+  return `<div class="alert" style="margin-top:8px"><b>Changes ${when}:</b> ${[n.size, n.bag, n.season].filter(Boolean).map(esc).join(' · ')}</div>`;
+}
+function flNearNote(id, sp) {
+  const rg = FL_BY_REGION_ONLY.includes(id) && flRegion(sp); if (!rg || !rg.near) return '';
+  const o = ruleOn({ ...REGS[id], ...FL_REGIONAL[id](rg.near, sp) }, state.day0 + 43200e3), c = flRule(id, sp);
+  if (o.size === c.size && o.bag === c.bag && o.season === c.season) return '';
+  return `<div class="alert" style="margin-top:8px"><b>Close to a region line.</b> In FWC’s ${esc(FL_REGIONS[rg.near].name)} region the rule is: ${esc(o.size)}, ${esc(o.bag)}. ${esc(o.season)}. Check the FWC map for the exact line.</div>`;
+}
+// ---- Every fish's rules for this spot, open ones first ----
+function allRulesList(sp) {
+  const st = rulesState(sp), salt = !['fresh', 'greatlakes'].includes(sp.water), t = state.day0 + 43200e3;
+  const src = st === 'FL' ? REGS : st && salt && SE_REGS[st] ? SE_REGS[st].sp : null; if (!src) return [];
+  return SPECIES.filter(s => src[s.id] && speciesFits(s, sp)).map(s => { const raw = st === 'FL' ? flRule(s.id, sp) : src[s.id]; return { s, raw, r: ruleOn(raw, t), stt: regStatus(s.id, t, sp) }; })
+    .sort((a, b) => (b.stt.open - a.stt.open) || a.s.name.localeCompare(b.s.name));
+}
+function allRulesBtn(st, sp) { return allRulesList(sp || spot()).length > 1 ? '<div style="margin-top:10px"><button class="btn sm ghost" data-allrules="1">All fish rules for this spot</button></div>' : ''; }
+function openAllRules() {
+  const sp = spot(), st = rulesState(sp), rows = allRulesList(sp), se = st !== 'FL' && SE_REGS[st];
+  const tag = x => x.stt.open ? (x.r.verify ? '<span class="tag">Check first</span>' : '<span class="score s4" style="font-size:12px">OPEN</span>') : '<span class="score" style="background:var(--bad);color:#fff;font-size:12px">' + (x.stt.until ? 'CLOSED' : 'RELEASE ONLY') + '</span>';
+  const url = st === 'FL' ? (sp.water === 'fresh' ? 'https://myfwc.com/fishing/freshwater/regulations/general/' : 'https://myfwc.com/fishing/saltwater/recreational/') : se.url;
+  $('#sheet').innerHTML = `<div class="in"><div class="hrow"><h2 style="flex:1;margin:0">Fish rules: ${esc(sp.name)}</h2><button class="btn sm ghost" data-close="1">Close</button></div>
+   <div class="small muted" style="margin:4px 0 10px">${fmtD(state.day0)} · ${esc(st === 'FL' ? regJurisdiction(sp) : se.agency + ', state waters')}</div>
+   ${rows.map(x => `<div style="border-top:1px solid var(--line);padding:10px 0"><div class="hrow"><b style="flex:1">${esc(x.s.name)}</b>${tag(x)}</div>
+     <div class="small" style="margin-top:4px">${x.r.noKeep ? '' : `<b>Size:</b> ${esc(x.r.size)} · <b>Bag:</b> ${esc(x.r.bag)}<br>`}<b>Season:</b> ${esc(x.r.season)}</div>${x.raw.next ? ruleChangeNote(x.raw) : ''}${st === 'FL' ? flNearNote(x.s.id, sp) : ''}</div>`).join('')}
+   <div style="margin-top:8px"><a class="btn sm ghost" href="${esc(url)}" target="_blank" rel="noopener">${esc(st === 'FL' ? 'Official FWC rules' : se.agency)} ↗</a></div>
+   <div class="note">Checked ${esc(st === 'FL' ? REGS_CHECKED : se.checked || SE_REGS_CHECKED)}. Rules change and local areas can be stricter, so confirm before keeping fish.</div></div>`;
+  $('#sheet').classList.add('on'); $('#sheet').scrollTop = 0;
+}
+document.addEventListener('click', e => { if (e.target.closest('[data-allrules]')) openAllRules(); });
 function stateRegsBody(st, sp, id) {
+  if (!st) return `<div class="small" style="margin-top:6px">We couldn’t confirm which state this spot is in yet, so no limits are shown. Check with that state’s fish and wildlife agency before keeping fish.</div>
+   <div style="margin-top:8px"><a class="btn sm ghost" href="https://www.fisheries.noaa.gov/state-recreational-fishing-websites" target="_blank" rel="noopener">Find your state’s rules ↗</a></div>`;
   const se = SE_REGS[st], isSalt = sp && !['fresh', 'greatlakes'].includes(sp.water);
   if (se && isSalt && id && se.sp[id]) {
-    const r = se.sp[id], until = seClosed(r, state.day0 + 43200e3, sp);
+    const raw = se.sp[id], r = ruleOn(raw, state.day0 + 43200e3), until = seClosed(r, state.day0 + 43200e3, sp);
     return `<div class="kvrows" style="margin-top:6px">
       <div><span class="muted small">Size</span><b>${esc(r.size)}</b></div><div><span class="muted small">Bag</span><b>${esc(r.bag)}</b></div><div><span class="muted small">Season</span><b>${esc(r.season)}</b></div></div>
-      ${until ? `<div class="alert" style="margin-top:8px">Closed now — reopens after ${esc(until)}.</div>` : ''}
+      ${until ? `<div class="alert" style="margin-top:8px">Closed through ${esc(until)}.</div>` : r.noKeep ? '<div class="alert" style="margin-top:8px">None may be kept right now.</div>' : ''}${ruleChangeNote(raw)}
       ${r.notes ? `<div class="small" style="margin-top:6px">${esc(r.notes)}</div>` : ''}${r.verify ? '<div class="small" style="margin-top:4px;color:var(--accent2)">Changes by proclamation — confirm before keeping fish.</div>' : ''}
       <div style="margin-top:8px"><a class="btn sm ghost" href="${esc(se.url)}" target="_blank" rel="noopener">${esc(se.agency)} ↗</a></div>
-      <div class="note">${esc(se.note)} State waters; federal rules can differ offshore. Checked ${esc(SE_REGS_CHECKED)} — rules change, so confirm before keeping fish.</div>`;
+      <div class="note">${esc(se.note)} State waters; federal rules can differ offshore. Checked ${esc(se.checked || SE_REGS_CHECKED)} — rules change, so confirm before keeping fish.</div>`;
   }
   const r = STATE_REGS[st]; const salt = sp && !['fresh', 'greatlakes'].includes(sp.water);
   const url = r ? (salt && r[2] ? r[2] : r[1]) : 'https://www.fisheries.noaa.gov/state-recreational-fishing-websites';
@@ -5944,7 +6082,7 @@ async function runPhotoLog(file) {
   for (let i = 0; i < 25 && where.lat != null && !natPoint(where); i++) await new Promise(r => setTimeout(r, 200)); // state lookup
   const stCode = where.lat != null ? natState(where) : null;
   if (stCode) lines.push(`📜 Rules: <b>${esc((STATE_REGS[stCode] || [stCode])[0])}</b>`);
-  const rulesHtml = d.species && d.species !== 'other' ? (() => { const st = (stCode === 'FL' || SE_REGS[stCode]) ? regStatus(d.species, d.ts, where) : { open: true }; return `<div class="card" style="margin:12px 0 0"><div class="hrow"><b style="flex:1">Local rules: ${esc(SPMAP[d.species].name)}</b>${(stCode === 'FL' || SE_REGS[stCode]) ? (st.open ? '<span class="score s4" style="font-size:12px">OPEN</span>' : '<span class="score" style="background:var(--bad);color:#fff;font-size:12px">CLOSED</span>') : ''}</div>${!st.open ? `<div class="alert" style="margin-top:8px">Harvest is closed until ${esc(st.until)} — release it.</div>` : ''}${stCode && stCode !== 'FL' ? stateRegsBody(stCode, { ...spx, ...(d.lat != null ? { lat: d.lat, lng: d.lng } : {}) }, d.species) : stCode === 'FL' ? regsBody(d.species, spx) : '<div class="small muted">Couldn’t work out which state you’re in — check your state’s rules.</div>'}${d.length && REGS[d.species] && stCode === 'FL' ? `<div class="note">Your fish: about ${esc(d.length)}" — compare with the size limit above and measure before keeping.</div>` : ''}</div>`; })() : (d.name ? `<div class="note">Check ${esc((STATE_REGS[stCode] || ['your state'])[0])} rules for ${esc(d.name)} before keeping it.</div>` : '');
+  const rulesHtml = d.species && d.species !== 'other' ? (() => { const st = (stCode === 'FL' || SE_REGS[stCode]) ? regStatus(d.species, d.ts, where) : { open: true }; return `<div class="card" style="margin:12px 0 0"><div class="hrow"><b style="flex:1">Local rules: ${esc(SPMAP[d.species].name)}</b>${(stCode === 'FL' || SE_REGS[stCode]) ? (st.open ? '<span class="score s4" style="font-size:12px">OPEN</span>' : '<span class="score" style="background:var(--bad);color:#fff;font-size:12px">CLOSED</span>') : ''}</div>${!st.open ? `<div class="alert" style="margin-top:8px">${st.until ? `Harvest is closed through ${esc(st.until)}` : 'None may be kept here'} — release it.</div>` : ''}${stCode && stCode !== 'FL' ? stateRegsBody(stCode, { ...spx, ...(d.lat != null ? { lat: d.lat, lng: d.lng } : {}) }, d.species) : stCode === 'FL' ? regsBody(d.species, where) : '<div class="small muted">Couldn’t work out which state you’re in — check your state’s rules.</div>'}${d.length && REGS[d.species] && stCode === 'FL' ? `<div class="note">Your fish: about ${esc(d.length)}" — compare with the size limit above and measure before keeping.</div>` : ''}</div>`; })() : (d.name ? `<div class="note">Check ${esc((STATE_REGS[stCode] || ['your state'])[0])} rules for ${esc(d.name)} before keeping it.</div>` : '');
   show(rulesHtml + `<div style="margin-top:12px"><button class="btn" data-photocontinue="1">Continue to log this catch</button></div><div class="note">Tide, solunar, moon and weather for that time are recorded automatically.</div>`);
 }
 document.addEventListener('change', e => { if (e.target.id === 'plFile' && e.target.files && e.target.files[0]) runPhotoLog(e.target.files[0]); });

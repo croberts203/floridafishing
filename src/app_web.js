@@ -151,7 +151,7 @@ viewMarine = function () {
   const mf = natMarineFor(sp, state.day0);
   if (!mf) {
     const loading = NAT.pending.size > 0;
-    return `<div class="card" id="marine"><h2>Small craft advisory & seas</h2><div class="small muted">${loading ? 'Loading the NWS marine forecast for this spot…' : 'No NWS coastal or Great Lakes forecast found for this spot.'} ${link}</div></div>`;
+    return `<div class="card" id="marine"><h2>Small craft advisory & seas</h2><div class="small muted">${loading ? 'Loading the NWS marine forecast for this spot…' : Object.keys(ONCE_FAIL).length ? 'Couldn’t load the NWS marine forecast right now, so advisories aren’t shown. Check the NWS page before you go:' : 'No NWS coastal or Great Lakes forecast found for this spot.'} ${link}</div></div>`;
   }
   const pr = p => `<div class="win" style="border-color:${p.gale ? 'var(--bad)' : p.sca ? 'var(--accent2)' : 'var(--accent)'}"><b>${esc(p.name)}</b> ${p.gale ? '<span class="tag" style="background:var(--bad);color:#fff;border-color:var(--bad)">Gale+</span>' : p.sca ? '<span class="tag hot">SCA</span>' : ''}<div class="small">${esc(p.wind)}${p.ktLo != null ? ` (${Math.round(p.ktLo * 1.15)}–${Math.round(p.ktHi * 1.15)} mph)` : ''}</div><div class="small">${esc(p.seas || '')}</div>${p.icw ? `<div class="small muted">${esc(p.icw)}</div>` : ''}</div>`;
   const zoneOpts = Object.values(mf.zones).sort((a, b) => a.id.localeCompare(b.id)).map(z => `<option value="${esc(z.id)}" ${z.id === mf.zone.id ? 'selected' : ''}>${esc(z.id)} — ${esc(z.name.slice(0, 70))}</option>`).join('');
@@ -163,16 +163,53 @@ viewMarine = function () {
 };
 
 // ---- Rules for whichever state the spot is in ----
+// State for the rules: the NWS lookup, or Florida when the position is clearly there. null = not known (never guess Florida).
+function rulesState(sp) { return natState(sp) || (sp && sp.lat == null ? 'FL' : inFLBox(sp) ? 'FL' : null); }
+function ruleChangeNote(raw) {
+  const n = raw && raw.next; if (!n) return '';
+  const [y, m, d] = n.from.split('-').map(Number), when = `${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][m - 1]} ${d}, ${y}`;
+  const today = ymdOf(state.day0 + 43200e3); if (today >= n.from) return `<div class="note">New limits in effect since ${when}.</div>`;
+  return `<div class="alert" style="margin-top:8px"><b>Changes ${when}:</b> ${[n.size, n.bag, n.season].filter(Boolean).map(esc).join(' · ')}</div>`;
+}
+function flNearNote(id, sp) {
+  const rg = FL_BY_REGION_ONLY.includes(id) && flRegion(sp); if (!rg || !rg.near) return '';
+  const o = ruleOn({ ...REGS[id], ...FL_REGIONAL[id](rg.near, sp) }, state.day0 + 43200e3), c = flRule(id, sp);
+  if (o.size === c.size && o.bag === c.bag && o.season === c.season) return '';
+  return `<div class="alert" style="margin-top:8px"><b>Close to a region line.</b> In FWC’s ${esc(FL_REGIONS[rg.near].name)} region the rule is: ${esc(o.size)}, ${esc(o.bag)}. ${esc(o.season)}. Check the FWC map for the exact line.</div>`;
+}
+// ---- Every fish's rules for this spot, open ones first ----
+function allRulesList(sp) {
+  const st = rulesState(sp), salt = !['fresh', 'greatlakes'].includes(sp.water), t = state.day0 + 43200e3;
+  const src = st === 'FL' ? REGS : st && salt && SE_REGS[st] ? SE_REGS[st].sp : null; if (!src) return [];
+  return SPECIES.filter(s => src[s.id] && speciesFits(s, sp)).map(s => { const raw = st === 'FL' ? flRule(s.id, sp) : src[s.id]; return { s, raw, r: ruleOn(raw, t), stt: regStatus(s.id, t, sp) }; })
+    .sort((a, b) => (b.stt.open - a.stt.open) || a.s.name.localeCompare(b.s.name));
+}
+function allRulesBtn(st, sp) { return allRulesList(sp || spot()).length > 1 ? '<div style="margin-top:10px"><button class="btn sm ghost" data-allrules="1">All fish rules for this spot</button></div>' : ''; }
+function openAllRules() {
+  const sp = spot(), st = rulesState(sp), rows = allRulesList(sp), se = st !== 'FL' && SE_REGS[st];
+  const tag = x => x.stt.open ? (x.r.verify ? '<span class="tag">Check first</span>' : '<span class="score s4" style="font-size:12px">OPEN</span>') : '<span class="score" style="background:var(--bad);color:#fff;font-size:12px">' + (x.stt.until ? 'CLOSED' : 'RELEASE ONLY') + '</span>';
+  const url = st === 'FL' ? (sp.water === 'fresh' ? 'https://myfwc.com/fishing/freshwater/regulations/general/' : 'https://myfwc.com/fishing/saltwater/recreational/') : se.url;
+  $('#sheet').innerHTML = `<div class="in"><div class="hrow"><h2 style="flex:1;margin:0">Fish rules: ${esc(sp.name)}</h2><button class="btn sm ghost" data-close="1">Close</button></div>
+   <div class="small muted" style="margin:4px 0 10px">${fmtD(state.day0)} · ${esc(st === 'FL' ? regJurisdiction(sp) : se.agency + ', state waters')}</div>
+   ${rows.map(x => `<div style="border-top:1px solid var(--line);padding:10px 0"><div class="hrow"><b style="flex:1">${esc(x.s.name)}</b>${tag(x)}</div>
+     <div class="small" style="margin-top:4px">${x.r.noKeep ? '' : `<b>Size:</b> ${esc(x.r.size)} · <b>Bag:</b> ${esc(x.r.bag)}<br>`}<b>Season:</b> ${esc(x.r.season)}</div>${x.raw.next ? ruleChangeNote(x.raw) : ''}${st === 'FL' ? flNearNote(x.s.id, sp) : ''}</div>`).join('')}
+   <div style="margin-top:8px"><a class="btn sm ghost" href="${esc(url)}" target="_blank" rel="noopener">${esc(st === 'FL' ? 'Official FWC rules' : se.agency)} ↗</a></div>
+   <div class="note">Checked ${esc(st === 'FL' ? REGS_CHECKED : se.checked || SE_REGS_CHECKED)}. Rules change and local areas can be stricter, so confirm before keeping fish.</div></div>`;
+  $('#sheet').classList.add('on'); $('#sheet').scrollTop = 0;
+}
+document.addEventListener('click', e => { if (e.target.closest('[data-allrules]')) openAllRules(); });
 function stateRegsBody(st, sp, id) {
+  if (!st) return `<div class="small" style="margin-top:6px">We couldn’t confirm which state this spot is in yet, so no limits are shown. Check with that state’s fish and wildlife agency before keeping fish.</div>
+   <div style="margin-top:8px"><a class="btn sm ghost" href="https://www.fisheries.noaa.gov/state-recreational-fishing-websites" target="_blank" rel="noopener">Find your state’s rules ↗</a></div>`;
   const se = SE_REGS[st], isSalt = sp && !['fresh', 'greatlakes'].includes(sp.water);
   if (se && isSalt && id && se.sp[id]) {
-    const r = se.sp[id], until = seClosed(r, state.day0 + 43200e3, sp);
+    const raw = se.sp[id], r = ruleOn(raw, state.day0 + 43200e3), until = seClosed(r, state.day0 + 43200e3, sp);
     return `<div class="kvrows" style="margin-top:6px">
       <div><span class="muted small">Size</span><b>${esc(r.size)}</b></div><div><span class="muted small">Bag</span><b>${esc(r.bag)}</b></div><div><span class="muted small">Season</span><b>${esc(r.season)}</b></div></div>
-      ${until ? `<div class="alert" style="margin-top:8px">Closed now — reopens after ${esc(until)}.</div>` : ''}
+      ${until ? `<div class="alert" style="margin-top:8px">Closed through ${esc(until)}.</div>` : r.noKeep ? '<div class="alert" style="margin-top:8px">None may be kept right now.</div>' : ''}${ruleChangeNote(raw)}
       ${r.notes ? `<div class="small" style="margin-top:6px">${esc(r.notes)}</div>` : ''}${r.verify ? '<div class="small" style="margin-top:4px;color:var(--accent2)">Changes by proclamation — confirm before keeping fish.</div>' : ''}
       <div style="margin-top:8px"><a class="btn sm ghost" href="${esc(se.url)}" target="_blank" rel="noopener">${esc(se.agency)} ↗</a></div>
-      <div class="note">${esc(se.note)} State waters; federal rules can differ offshore. Checked ${esc(SE_REGS_CHECKED)} — rules change, so confirm before keeping fish.</div>`;
+      <div class="note">${esc(se.note)} State waters; federal rules can differ offshore. Checked ${esc(se.checked || SE_REGS_CHECKED)} — rules change, so confirm before keeping fish.</div>`;
   }
   const r = STATE_REGS[st]; const salt = sp && !['fresh', 'greatlakes'].includes(sp.water);
   const url = r ? (salt && r[2] ? r[2] : r[1]) : 'https://www.fisheries.noaa.gov/state-recreational-fishing-websites';
@@ -343,7 +380,7 @@ async function runPhotoLog(file) {
   for (let i = 0; i < 25 && where.lat != null && !natPoint(where); i++) await new Promise(r => setTimeout(r, 200)); // state lookup
   const stCode = where.lat != null ? natState(where) : null;
   if (stCode) lines.push(`📜 Rules: <b>${esc((STATE_REGS[stCode] || [stCode])[0])}</b>`);
-  const rulesHtml = d.species && d.species !== 'other' ? (() => { const st = (stCode === 'FL' || SE_REGS[stCode]) ? regStatus(d.species, d.ts, where) : { open: true }; return `<div class="card" style="margin:12px 0 0"><div class="hrow"><b style="flex:1">Local rules: ${esc(SPMAP[d.species].name)}</b>${(stCode === 'FL' || SE_REGS[stCode]) ? (st.open ? '<span class="score s4" style="font-size:12px">OPEN</span>' : '<span class="score" style="background:var(--bad);color:#fff;font-size:12px">CLOSED</span>') : ''}</div>${!st.open ? `<div class="alert" style="margin-top:8px">Harvest is closed until ${esc(st.until)} — release it.</div>` : ''}${stCode && stCode !== 'FL' ? stateRegsBody(stCode, { ...spx, ...(d.lat != null ? { lat: d.lat, lng: d.lng } : {}) }, d.species) : stCode === 'FL' ? regsBody(d.species, spx) : '<div class="small muted">Couldn’t work out which state you’re in — check your state’s rules.</div>'}${d.length && REGS[d.species] && stCode === 'FL' ? `<div class="note">Your fish: about ${esc(d.length)}" — compare with the size limit above and measure before keeping.</div>` : ''}</div>`; })() : (d.name ? `<div class="note">Check ${esc((STATE_REGS[stCode] || ['your state'])[0])} rules for ${esc(d.name)} before keeping it.</div>` : '');
+  const rulesHtml = d.species && d.species !== 'other' ? (() => { const st = (stCode === 'FL' || SE_REGS[stCode]) ? regStatus(d.species, d.ts, where) : { open: true }; return `<div class="card" style="margin:12px 0 0"><div class="hrow"><b style="flex:1">Local rules: ${esc(SPMAP[d.species].name)}</b>${(stCode === 'FL' || SE_REGS[stCode]) ? (st.open ? '<span class="score s4" style="font-size:12px">OPEN</span>' : '<span class="score" style="background:var(--bad);color:#fff;font-size:12px">CLOSED</span>') : ''}</div>${!st.open ? `<div class="alert" style="margin-top:8px">${st.until ? `Harvest is closed through ${esc(st.until)}` : 'None may be kept here'} — release it.</div>` : ''}${stCode && stCode !== 'FL' ? stateRegsBody(stCode, { ...spx, ...(d.lat != null ? { lat: d.lat, lng: d.lng } : {}) }, d.species) : stCode === 'FL' ? regsBody(d.species, where) : '<div class="small muted">Couldn’t work out which state you’re in — check your state’s rules.</div>'}${d.length && REGS[d.species] && stCode === 'FL' ? `<div class="note">Your fish: about ${esc(d.length)}" — compare with the size limit above and measure before keeping.</div>` : ''}</div>`; })() : (d.name ? `<div class="note">Check ${esc((STATE_REGS[stCode] || ['your state'])[0])} rules for ${esc(d.name)} before keeping it.</div>` : '');
   show(rulesHtml + `<div style="margin-top:12px"><button class="btn" data-photocontinue="1">Continue to log this catch</button></div><div class="note">Tide, solunar, moon and weather for that time are recorded automatically.</div>`);
 }
 document.addEventListener('change', e => { if (e.target.id === 'plFile' && e.target.files && e.target.files[0]) runPhotoLog(e.target.files[0]); });
