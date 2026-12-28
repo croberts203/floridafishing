@@ -302,7 +302,7 @@ async function runPhotoLog(file) {
   const lines = []; const show = extra => { out.innerHTML = `<div class="small">${lines.join('<br>')}</div>${extra || ''}`; };
   let exif = {}; try { exif = readExif(await file.arrayBuffer()); } catch (e) { }
   const d = { ts: exif.time || Date.now(), tsSrc: exif.time ? 'photo' : 'now', lat: exif.lat, lng: exif.lng, posSrc: exif.lat != null ? 'photo' : '', file };
-  lines.push(`🕒 ${d.tsSrc === 'photo' ? 'Taken' : 'Time'}: <b>${fmtD(d.ts)} ${fmtT(d.ts)}</b>${d.tsSrc === 'photo' ? ' (from photo)' : ' (now — the photo had no time)'}`);
+  lines.push(`🕒 ${d.tsSrc === 'photo' ? 'Taken' : 'Time'}: <b>${devD(d.ts)} ${devT(d.ts)}</b>${d.tsSrc === 'photo' ? ' (from photo)' : ' (now — the photo had no time)'}`);
   show();
   if (d.lat == null && navigator.geolocation && Math.abs(Date.now() - d.ts) < 3 * 3600e3) {
     lines.push('📍 Getting your position…'); show();

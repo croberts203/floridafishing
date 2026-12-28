@@ -32,18 +32,19 @@ function natWeather(sp) {
   if (sp.lat == null) return null;
   const k = sp.lat.toFixed(2) + ',' + sp.lng.toFixed(2), c = NAT.wx[k] || lsGet('ff.wx.' + k, null);
   if (c && !NAT.wx[k]) NAT.wx[k] = c;
-  if (!c || c.fetched < Date.now() - 3 * 3600e3) once('wx:' + k, async () => {
+  if (!c || c.tz === undefined || c.fetched < Date.now() - 3 * 3600e3) once('wx:' + k, async () => {
     const base = `latitude=${sp.lat}&longitude=${sp.lng}&timezone=auto`;
     const w = await getJSON(`https://api.open-meteo.com/v1/forecast?${base}&hourly=pressure_msl,wind_speed_10m,wind_direction_10m,precipitation,cloud_cover,precipitation_probability,temperature_2m&wind_speed_unit=mph&temperature_unit=fahrenheit&past_days=7&forecast_days=10`);
     let sst = null;
     try { const m = await getJSON(`https://marine-api.open-meteo.com/v1/marine?${base}&hourly=sea_surface_temperature&temperature_unit=fahrenheit&past_days=1&forecast_days=8`); sst = m.hourly; } catch (e) { }
-    NAT.wx[k] = { h: w.hourly, sst, fetched: Date.now() }; lsSet('ff.wx.' + k, NAT.wx[k]);
+    NAT.wx[k] = { h: w.hourly, sst, tz: w.timezone || '', fetched: Date.now() }; lsSet('ff.wx.' + k, NAT.wx[k]);
   });
   return c;
 }
+function spotTz(sp) { if (DEFAULT_SPOTS.some(d => d.id === sp.id)) return 'America/New_York'; const c = natWeather(sp); return c && c.tz || ''; } // the built-in spots are all around Jacksonville
 function autoCond(sp, t0) {
   const c = natWeather(sp); if (!c || !c.h) return null;
-  const key = dkey(t0), prev = dkey(t0 - 864e5), H = c.h;
+  const key = dkey(t0), prev = dkey(t0 - 864e5), H = c.h, shift = t0 - Date.parse(key + 'T00:00'); // weather hours are written in the spot's clock
   const pick = (arr, day, h0, h1) => { const out = []; H.time.forEach((t, i) => { if (t.slice(0, 10) === day) { const hr = +t.slice(11, 13); if (hr >= h0 && hr <= h1 && arr[i] != null) out.push(arr[i]); } }); return out; };
   const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
   const pT = avg(pick(H.pressure_msl, key, 6, 18)), pY = avg(pick(H.pressure_msl, prev, 6, 18));
@@ -59,12 +60,12 @@ function autoCond(sp, t0) {
     if (v.length) { wtemp = Math.round(avg(v)); wsrc = 'sea surface'; }
   }
   if (wtemp == null) { // fresh water: lagged average of air temperature over the prior week
-    const v = []; H.time.forEach((t, i) => { const d = Date.parse(t); if (d < t0 + 864e5 && d >= t0 - 7 * 864e5 && H.temperature_2m[i] != null) v.push(H.temperature_2m[i]); });
+    const v = []; H.time.forEach((t, i) => { const d = Date.parse(t) + shift; if (d < t0 + 864e5 && d >= t0 - 7 * 864e5 && H.temperature_2m[i] != null) v.push(H.temperature_2m[i]); });
     if (v.length) { wtemp = Math.round(Math.max(34, Math.min(90, avg(v) * 0.9 + 6))); wsrc = 'estimated from air temps'; }
   }
   // rain over the 48 h before mid-morning (muddies inshore water) and the day's average wind direction
   let rain48 = null, windDir = null;
-  if (H.precipitation) { const end = t0 + 10 * 36e5; let s = 0, n = 0; H.time.forEach((t, i) => { const d = Date.parse(t); if (d <= end && d > end - 48 * 36e5 && H.precipitation[i] != null) { s += H.precipitation[i]; n++; } }); if (n > 12) rain48 = Math.round(s * 10) / 10; }
+  if (H.precipitation) { const end = t0 + 10 * 36e5; let s = 0, n = 0; H.time.forEach((t, i) => { const d = Date.parse(t) + shift; if (d <= end && d > end - 48 * 36e5 && H.precipitation[i] != null) { s += H.precipitation[i]; n++; } }); if (n > 12) rain48 = Math.round(s * 10) / 10; }
   if (H.wind_direction_10m) { let x = 0, y = 0; H.time.forEach((t, i) => { if (t.slice(0, 10) === key) { const hr = +t.slice(11, 13), d = H.wind_direction_10m[i]; if (hr >= 6 && hr <= 18 && d != null) { const w = H.wind_speed_10m[i] || 1; x += w * Math.cos(d * Math.PI / 180); y += w * Math.sin(d * Math.PI / 180); } } }); if (x || y) windDir = Math.round((Math.atan2(y, x) * 180 / Math.PI + 360) % 360); }
   return { pressure, wind: wind == null ? null : Math.round(wind), sky, wtemp, wsrc, rain48, windDir };
 }
@@ -152,7 +153,7 @@ function natMarineFor(sp, t0) {
   const per2 = per.map(p => ({ ...p, sca: p.sca || scaA, gale: p.gale || galeA }));
   const sca = per2.some(p => p.sca) || scaA, gale = per2.some(p => p.gale) || galeA;
   return { inner: per2, outer: [], sca, scaOuter: sca, gale, seasIn: Math.max(0, ...per2.map(p => +p.seasHi || 0)), seasOut: Math.max(0, ...per2.map(p => +p.seasHi || 0)),
-    headlines: Array.from(new Set(al.map(a => a.event + (isNaN(a.ends) ? '' : ' until ' + new Date(a.ends).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }))).concat(z.headlines))), headlinesOut: [],
+    headlines: Array.from(new Set(al.map(a => a.event + (isNaN(a.ends) ? '' : ' until ' + new Date(a.ends).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit', timeZone: TZ }))).concat(z.headlines))), headlinesOut: [],
     issued: Date.parse(m.issued), issuedText: m.issuedText, stale: (Date.now() - Date.parse(m.issued)) / 3600e3 > 18, has: per2.length > 0, zone: z, office: m.office, zones: m.zones };
 }
 

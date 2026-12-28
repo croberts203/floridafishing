@@ -124,7 +124,7 @@ function drawMap() {
     cs.forEach(({ c, lat, lng, exact }) => {
       const s = SPMAP[c.species], html = `<div class="cpin${exact ? '' : ' approx'}">${Art.has(c.species) ? Art.fish(c.species, { w: 40 }) : '🐟'}</div>`;
       L.marker([lat, lng], { icon: L.divIcon({ html, className: 'mpinwrap', iconSize: [40, 22], iconAnchor: [20, 11] }) })
-        .bindPopup(`${photoTag(c, 'pop')}<b>${esc(s ? s.name : c.species)}</b>${c.length ? ` · ${esc(c.length)}"` : ''}${c.weight ? ` · ${esc(c.weight)} lb` : ''}<br>${fmtD(c.ts)} ${fmtT(c.ts)}${c.bait ? '<br>' + esc(c.bait) : ''}${exact ? '' : '<br><span class="small">Placed at the spot (no exact GPS)</span>'}`).addTo(g);
+        .bindPopup(`${photoTag(c, 'pop')}<b>${esc(s ? s.name : c.species)}</b>${c.length ? ` · ${esc(c.length)}"` : ''}${c.weight ? ` · ${esc(c.weight)} lb` : ''}<br>${devD(c.ts)} ${devT(c.ts)}${c.bait ? '<br>' + esc(c.bait) : ''}${exact ? '' : '<br><span class="small">Placed at the spot (no exact GPS)</span>'}`).addTo(g);
       pts.push([lat, lng]);
     });
     MAP.layers.catches = g.addTo(m);
@@ -189,7 +189,7 @@ function viewPhoto(id) {
   const src = photoSrc(c, true) || photoSrc(c, false);
   $('#sheet').innerHTML = `<div class="in"><div class="hrow"><h2 style="flex:1;margin:0">${esc(SPMAP[c.species] ? SPMAP[c.species].name : c.species)}</h2><button class="btn sm ghost" data-close="1">Close</button></div>
    ${src ? `<img src="${esc(src)}" alt="Catch photo" style="width:100%;border-radius:12px;margin-top:10px">` : '<div class="small muted">Loading photo…</div>'}
-   <div class="small muted" style="margin-top:6px">${fmtD(c.ts)} ${fmtT(c.ts)}${c.length ? ` · ${esc(c.length)}"` : ''}${c.weight ? ` · ${esc(c.weight)} lb` : ''}</div>
+   <div class="small muted" style="margin-top:6px">${devD(c.ts)} ${devT(c.ts)}${c.length ? ` · ${esc(c.length)}"` : ''}${c.weight ? ` · ${esc(c.weight)} lb` : ''}</div>
    <button class="btn ghost" data-edit="${esc(c.id)}" style="margin-top:10px">Edit catch</button></div>`;
   $('#sheet').classList.add('on');
   if (c.photo && !PHOTO_URL[c.photo]) { const t = setInterval(() => { if (PHOTO_URL[c.photo]) { clearInterval(t); if ($('#sheet').classList.contains('on')) viewPhoto(id); } }, 300); setTimeout(() => clearInterval(t), 8000); }

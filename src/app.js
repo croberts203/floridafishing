@@ -1,10 +1,35 @@
 // ===== UI =====
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const fmtT = t => t ? new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '—';
-const fmtD = t => new Date(t).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
-const dkey = t => { const d = new Date(t); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
-const midnight = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
+// ---- Time zone: days and times follow the selected spot. TZ is undefined when the spot shares this device's zone. ----
+let TZ;
+const DEVICE_TZ = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) { return ''; } })();
+const wallFmts = {};
+const wallFmt = z => wallFmts[z] || (wallFmts[z] = new Intl.DateTimeFormat('en-US', { timeZone: z, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' }));
+const wallParts = t => { const o = {}; wallFmt(TZ).formatToParts(new Date(t)).forEach(p => { o[p.type] = +p.value; }); return o; };
+// A Date whose getters (getHours, getDate, getDay…) read the spot's clock. For reading only: its getTime() is not the real moment.
+const wall = t => { if (!TZ) return new Date(t); const p = wallParts(t); return new Date(p.year, p.month - 1, p.day, p.hour, p.minute, p.second); };
+const tzOff = t => { const p = wallParts(t), s = Math.floor(t / 1000) * 1000; return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - s; };
+// The real moment when a calendar date (month 0-11) begins at the spot
+const dayStart = (y, m, d) => { if (!TZ) return new Date(y, m, d).getTime(); const g = Date.UTC(y, m, d); return g - tzOff(g - tzOff(g)); };
+const midnight = t => { if (!TZ) { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); } const p = wallParts(t); return dayStart(p.year, p.month - 1, p.day); };
+const fmtT = t => t ? new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone: TZ }) : '—';
+const fmtD = t => new Date(t).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', timeZone: TZ });
+// This device's own clock: catches, photos and "last saved"
+const devT = t => t ? new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '—';
+const devD = t => new Date(t).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+const dkey = t => { const d = wall(t); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+function syncZone() {
+  if (!WEB) return;
+  const sp = spot(), z = sp && typeof spotTz === 'function' ? spotTz(sp) : '';
+  let next = z && z !== DEVICE_TZ ? z : undefined;
+  if (next) { try { wallFmt(next); } catch (e) { next = undefined; } }
+  if (next === TZ) return;
+  const today = state.day0 === midnight(Date.now()), [y, m, d] = dkey(state.day0).split('-').map(Number);
+  TZ = next;
+  state.day0 = today ? midnight(Date.now()) : dayStart(y, m - 1, d); // keep the chosen date
+}
+function zoneName() { try { return new Intl.DateTimeFormat('en-US', { timeZone: TZ, timeZoneName: 'long' }).formatToParts(new Date(state.day0 + 43200e3)).find(p => p.type === 'timeZoneName').value; } catch (e) { return TZ; } }
 const MONTHS = 'JFMAMJJASOND'.split('');
 const SPMAP = Object.fromEntries(SPECIES.map(s => [s.id, s]));
 const WEB = typeof WEB_BUILD !== 'undefined';
@@ -175,6 +200,7 @@ function toast(m) { const el = $('#toast'); el.textContent = m; el.style.display
 
 // ===== Render =====
 function render() {
+  syncZone();
   const lg = document.getElementById("logo"); if (lg && !lg.innerHTML) lg.innerHTML = Art.logo;
   $('#flyseg').innerHTML = `<button class="${!state.fly ? 'on' : ''}" data-fly="0">Conventional</button><button class="${state.fly ? 'on' : ''}" data-fly="1">Fly</button>`;
   if (WEB && !featOn('map') && state.tab === 'map') state.tab = 'forecast';
@@ -210,9 +236,9 @@ function topControls() {
     const t0 = midnight(today + i * 864e5 + 3 * 3600e3);
     const { res } = scoreAll(t0); const r = chosen(res); const v = r ? r.day : 0; const [, n] = Engine.rating(v);
     const col = ['#5c6e7c', '#8aa0b2', 'var(--accent2)', '#7fd88e', 'var(--accent)'][n];
-    strip += `<button class="day ${t0 === state.day0 ? 'on' : ''}" data-day="${t0}"><b>${i === 0 ? 'Today' : new Date(t0).toLocaleDateString([], { weekday: 'short' })}</b><span>${new Date(t0).getDate()}</span><i style="background:${col}"></i></button>`;
+    strip += `<button class="day ${t0 === state.day0 ? 'on' : ''}" data-day="${t0}"><b>${i === 0 ? 'Today' : wall(t0).toLocaleDateString([], { weekday: 'short' })}</b><span>${wall(t0).getDate()}</span><i style="background:${col}"></i></button>`;
   }
-  return `<div class="row">${spotSel}${WEB ? '<button class="btn sm ghost" data-locate="1" style="flex:0 0 auto">📍</button><button class="btn sm ghost" data-addspot2="1" style="flex:0 0 auto">+ Spot</button>' : ''}</div><div class="row" style="margin-top:8px">${spSel}<input type="date" id="datePick" value="${dkey(state.day0)}" style="flex:0 0 140px"></div><div class="days">${strip}</div>`;
+  return `<div class="row">${spotSel}${WEB ? '<button class="btn sm ghost" data-locate="1" style="flex:0 0 auto">📍</button><button class="btn sm ghost" data-addspot2="1" style="flex:0 0 auto">+ Spot</button>' : ''}</div><div class="row" style="margin-top:8px">${spSel}<input type="date" id="datePick" value="${dkey(state.day0)}" style="flex:0 0 140px"></div><div class="days">${strip}</div>${TZ ? `<div class="small muted" style="margin:6px 0">🕒 Times are in the spot’s time zone: ${esc(zoneName())}.</div>` : ''}`;
 }
 
 function viewForecast() {
@@ -600,7 +626,7 @@ document.addEventListener('change', e => {
   const id = e.target.id;
   if (id === 'spotSel') { state.spotId = e.target.value; state.settings.spotId = state.spotId; if (state.spId !== 'auto' && !eligible(spot()).find(s => s.id === state.spId)) state.spId = 'auto'; Store.saveSettings(); render(); }
   else if (id === 'spSel') { state.spId = e.target.value; render(); }
-  else if (id === 'datePick') { const [y, m, dd] = e.target.value.split('-').map(Number); if (y) { state.day0 = new Date(y, m - 1, dd).getTime(); render(); } }
+  else if (id === 'datePick') { const [y, m, dd] = e.target.value.split('-').map(Number); if (y) { state.day0 = dayStart(y, m - 1, dd); render(); } }
   else if (['cPress', 'cWind', 'cTemp', 'cSky', 'cClar', 'cFace'].includes(id)) {
     const k = dkey(state.day0), c = { ...(state.settings.cond[dkey(state.day0)] || {}) };
     c.pressure = $('#cPress').value; c.wind = $('#cWind').value === '' ? '' : +$('#cWind').value; c.wtemp = $('#cTemp').value; c.sky = $('#cSky').value; c.clarity = $('#cClar').value; if (WEB && $('#cFace')) { const f = $('#cFace').value, sid = spot().id; state.settings.facing = state.settings.facing || {}; if (f) state.settings.facing[sid] = f; else delete state.settings.facing[sid];

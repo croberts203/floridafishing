@@ -76,7 +76,7 @@ async function runWaterCheck(file) {
   if (ex) {
     const old = ex.takenMs && Math.abs(Date.now() - ex.takenMs) > 45 * 60e3;
     const L = lightFromEV(ex.ev);
-    if (old) lines.push(`<div class="small muted">This photo was taken ${fmtD(ex.takenMs)} ${fmtT(ex.takenMs)}, so its light level isn't used for right now.</div>`);
+    if (old) lines.push(`<div class="small muted">This photo was taken ${devD(ex.takenMs)} ${devT(ex.takenMs)}, so its light level isn't used for right now.</div>`);
     else { res.ev = Math.round(ex.ev * 10) / 10; res.light = L.band; res.lightLabel = L.label; lines.push(`<div class="kvrow"><span>☀️ Light</span><b>${esc(L.label)}</b></div>`); }
   } else lines.push('<div class="small muted">No exposure data in this photo (some apps strip it) — light comes from the sun angle and cloud forecast instead.</div>');
   out.innerHTML = lines.join('') + (Cloud.user ? '<div class="small muted">🔎 Reading the water…</div>' : '');

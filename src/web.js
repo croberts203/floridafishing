@@ -31,8 +31,7 @@ const NWS = (() => {
   }
   // Assign local dates to NWS period names, walking forward from the issuance date
   function datePeriods(periods, issued) {
-    const out = []; let cursor = new Date(issued); cursor.setHours(0, 0, 0, 0);
-    const iss = new Date(issued);
+    const out = []; const iss = typeof wall === 'function' ? wall(issued) : new Date(issued); let cursor = new Date(iss); cursor.setHours(0, 0, 0, 0);
     const onOrAfter = (dayIdx) => { const d = new Date(cursor); while (d.getDay() !== dayIdx) d.setDate(d.getDate() + 1); return d; };
     for (const p of periods) {
       const n = p.rawName.toUpperCase().replace(/\s+/g, ' ').trim();

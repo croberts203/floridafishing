@@ -20,7 +20,7 @@ function offlineBanner() {
   if (navigator.onLine !== false) return '';
   const k = Object.keys(localStorage).filter(x => x.startsWith('ff.wx.')).map(x => { try { return JSON.parse(localStorage.getItem(x)).fetched; } catch (e) { return 0; } });
   const t = k.length ? Math.max(...k) : 0;
-  return `<div class="alert">📴 <b>You're offline.</b> Showing the forecast saved ${t ? fmtD(t) + ' ' + fmtT(t) : 'earlier'} — tides and sun/moon are still exact; weather is the last forecast downloaded.</div>`;
+  return `<div class="alert">📴 <b>You're offline.</b> Showing the forecast saved ${t ? devD(t) + ' ' + devT(t) : 'earlier'} — tides and sun/moon are still exact; weather is the last forecast downloaded.</div>`;
 }
 window.addEventListener('online', () => render());
 window.addEventListener('offline', () => render());
@@ -39,7 +39,7 @@ async function prepOffline(btn) {
 function offlineCard() {
   const at = state.settings.offlineAt;
   return `<div class="card"><h2>Offline</h2><div class="small">The app works without signal: tides, sun and moon are calculated on your phone, and the last weather forecast and map tiles you viewed are saved. Before a trip out of range, save all your spots for the week.</div>
-   <div class="row" style="margin-top:8px"><button class="btn ghost" data-prepoffline="1">⬇ Save my spots for offline</button></div>${at ? `<div class="note">Last saved ${fmtD(at)} ${fmtT(at)}.</div>` : ''}</div>`;
+   <div class="row" style="margin-top:8px"><button class="btn ghost" data-prepoffline="1">⬇ Save my spots for offline</button></div>${at ? `<div class="note">Last saved ${devD(at)} ${devT(at)}.</div>` : ''}</div>`;
 }
 
 // ---------- Trip report: one day at one spot — the forecast, the conditions and what you caught ----------

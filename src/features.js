@@ -24,7 +24,7 @@ function viewWeek() {
   if (!list.length) return '';
   let top = null;
   const rows = list.map(sp => ({ sp, cells: days.map(d => { const c = weekCell(sp, d); if (c && (!top || c.v > top.v)) top = { ...c, sp, d }; return c; }) }));
-  const head = days.map((d, i) => { const dt = new Date(d); return `<th>${i === 0 ? 'Today' : dt.toLocaleDateString([], { weekday: 'short' })}<br><b>${dt.getDate()}</b></th>`; }).join('');
+  const head = days.map((d, i) => { const dt = wall(d); return `<th>${i === 0 ? 'Today' : dt.toLocaleDateString([], { weekday: 'short' })}<br><b>${dt.getDate()}</b></th>`; }).join('');
   const body = rows.map(({ sp, cells }) => `<tr><td class="wsp">${esc(sp.name)}</td>${cells.map((c, i) => {
     if (!c) return '<td><span class="wc none">–</span></td>';
     const [, n] = Engine.rating(c.v), isTop = top && top.sp === sp && top.d === days[i];

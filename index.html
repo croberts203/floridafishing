@@ -1427,8 +1427,7 @@ const NWS = (() => {
   }
   // Assign local dates to NWS period names, walking forward from the issuance date
   function datePeriods(periods, issued) {
-    const out = []; let cursor = new Date(issued); cursor.setHours(0, 0, 0, 0);
-    const iss = new Date(issued);
+    const out = []; const iss = typeof wall === 'function' ? wall(issued) : new Date(issued); let cursor = new Date(iss); cursor.setHours(0, 0, 0, 0);
     const onOrAfter = (dayIdx) => { const d = new Date(cursor); while (d.getDay() !== dayIdx) d.setDate(d.getDate() + 1); return d; };
     for (const p of periods) {
       const n = p.rawName.toUpperCase().replace(/\s+/g, ' ').trim();
@@ -1559,18 +1558,19 @@ function natWeather(sp) {
   if (sp.lat == null) return null;
   const k = sp.lat.toFixed(2) + ',' + sp.lng.toFixed(2), c = NAT.wx[k] || lsGet('ff.wx.' + k, null);
   if (c && !NAT.wx[k]) NAT.wx[k] = c;
-  if (!c || c.fetched < Date.now() - 3 * 3600e3) once('wx:' + k, async () => {
+  if (!c || c.tz === undefined || c.fetched < Date.now() - 3 * 3600e3) once('wx:' + k, async () => {
     const base = `latitude=${sp.lat}&longitude=${sp.lng}&timezone=auto`;
     const w = await getJSON(`https://api.open-meteo.com/v1/forecast?${base}&hourly=pressure_msl,wind_speed_10m,wind_direction_10m,precipitation,cloud_cover,precipitation_probability,temperature_2m&wind_speed_unit=mph&temperature_unit=fahrenheit&past_days=7&forecast_days=10`);
     let sst = null;
     try { const m = await getJSON(`https://marine-api.open-meteo.com/v1/marine?${base}&hourly=sea_surface_temperature&temperature_unit=fahrenheit&past_days=1&forecast_days=8`); sst = m.hourly; } catch (e) { }
-    NAT.wx[k] = { h: w.hourly, sst, fetched: Date.now() }; lsSet('ff.wx.' + k, NAT.wx[k]);
+    NAT.wx[k] = { h: w.hourly, sst, tz: w.timezone || '', fetched: Date.now() }; lsSet('ff.wx.' + k, NAT.wx[k]);
   });
   return c;
 }
+function spotTz(sp) { if (DEFAULT_SPOTS.some(d => d.id === sp.id)) return 'America/New_York'; const c = natWeather(sp); return c && c.tz || ''; } // the built-in spots are all around Jacksonville
 function autoCond(sp, t0) {
   const c = natWeather(sp); if (!c || !c.h) return null;
-  const key = dkey(t0), prev = dkey(t0 - 864e5), H = c.h;
+  const key = dkey(t0), prev = dkey(t0 - 864e5), H = c.h, shift = t0 - Date.parse(key + 'T00:00'); // weather hours are written in the spot's clock
   const pick = (arr, day, h0, h1) => { const out = []; H.time.forEach((t, i) => { if (t.slice(0, 10) === day) { const hr = +t.slice(11, 13); if (hr >= h0 && hr <= h1 && arr[i] != null) out.push(arr[i]); } }); return out; };
   const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
   const pT = avg(pick(H.pressure_msl, key, 6, 18)), pY = avg(pick(H.pressure_msl, prev, 6, 18));
@@ -1586,12 +1586,12 @@ function autoCond(sp, t0) {
     if (v.length) { wtemp = Math.round(avg(v)); wsrc = 'sea surface'; }
   }
   if (wtemp == null) { // fresh water: lagged average of air temperature over the prior week
-    const v = []; H.time.forEach((t, i) => { const d = Date.parse(t); if (d < t0 + 864e5 && d >= t0 - 7 * 864e5 && H.temperature_2m[i] != null) v.push(H.temperature_2m[i]); });
+    const v = []; H.time.forEach((t, i) => { const d = Date.parse(t) + shift; if (d < t0 + 864e5 && d >= t0 - 7 * 864e5 && H.temperature_2m[i] != null) v.push(H.temperature_2m[i]); });
     if (v.length) { wtemp = Math.round(Math.max(34, Math.min(90, avg(v) * 0.9 + 6))); wsrc = 'estimated from air temps'; }
   }
   // rain over the 48 h before mid-morning (muddies inshore water) and the day's average wind direction
   let rain48 = null, windDir = null;
-  if (H.precipitation) { const end = t0 + 10 * 36e5; let s = 0, n = 0; H.time.forEach((t, i) => { const d = Date.parse(t); if (d <= end && d > end - 48 * 36e5 && H.precipitation[i] != null) { s += H.precipitation[i]; n++; } }); if (n > 12) rain48 = Math.round(s * 10) / 10; }
+  if (H.precipitation) { const end = t0 + 10 * 36e5; let s = 0, n = 0; H.time.forEach((t, i) => { const d = Date.parse(t) + shift; if (d <= end && d > end - 48 * 36e5 && H.precipitation[i] != null) { s += H.precipitation[i]; n++; } }); if (n > 12) rain48 = Math.round(s * 10) / 10; }
   if (H.wind_direction_10m) { let x = 0, y = 0; H.time.forEach((t, i) => { if (t.slice(0, 10) === key) { const hr = +t.slice(11, 13), d = H.wind_direction_10m[i]; if (hr >= 6 && hr <= 18 && d != null) { const w = H.wind_speed_10m[i] || 1; x += w * Math.cos(d * Math.PI / 180); y += w * Math.sin(d * Math.PI / 180); } } }); if (x || y) windDir = Math.round((Math.atan2(y, x) * 180 / Math.PI + 360) % 360); }
   return { pressure, wind: wind == null ? null : Math.round(wind), sky, wtemp, wsrc, rain48, windDir };
 }
@@ -1679,7 +1679,7 @@ function natMarineFor(sp, t0) {
   const per2 = per.map(p => ({ ...p, sca: p.sca || scaA, gale: p.gale || galeA }));
   const sca = per2.some(p => p.sca) || scaA, gale = per2.some(p => p.gale) || galeA;
   return { inner: per2, outer: [], sca, scaOuter: sca, gale, seasIn: Math.max(0, ...per2.map(p => +p.seasHi || 0)), seasOut: Math.max(0, ...per2.map(p => +p.seasHi || 0)),
-    headlines: Array.from(new Set(al.map(a => a.event + (isNaN(a.ends) ? '' : ' until ' + new Date(a.ends).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }))).concat(z.headlines))), headlinesOut: [],
+    headlines: Array.from(new Set(al.map(a => a.event + (isNaN(a.ends) ? '' : ' until ' + new Date(a.ends).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit', timeZone: TZ }))).concat(z.headlines))), headlinesOut: [],
     issued: Date.parse(m.issued), issuedText: m.issuedText, stale: (Date.now() - Date.parse(m.issued)) / 3600e3 > 18, has: per2.length > 0, zone: z, office: m.office, zones: m.zones };
 }
 
@@ -1794,10 +1794,35 @@ const isLakeLike = sp => { const k = fwKindOf(sp); return k === 'lake' || k === 
 // ===== UI =====
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const fmtT = t => t ? new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '—';
-const fmtD = t => new Date(t).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
-const dkey = t => { const d = new Date(t); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
-const midnight = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
+// ---- Time zone: days and times follow the selected spot. TZ is undefined when the spot shares this device's zone. ----
+let TZ;
+const DEVICE_TZ = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) { return ''; } })();
+const wallFmts = {};
+const wallFmt = z => wallFmts[z] || (wallFmts[z] = new Intl.DateTimeFormat('en-US', { timeZone: z, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' }));
+const wallParts = t => { const o = {}; wallFmt(TZ).formatToParts(new Date(t)).forEach(p => { o[p.type] = +p.value; }); return o; };
+// A Date whose getters (getHours, getDate, getDay…) read the spot's clock. For reading only: its getTime() is not the real moment.
+const wall = t => { if (!TZ) return new Date(t); const p = wallParts(t); return new Date(p.year, p.month - 1, p.day, p.hour, p.minute, p.second); };
+const tzOff = t => { const p = wallParts(t), s = Math.floor(t / 1000) * 1000; return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - s; };
+// The real moment when a calendar date (month 0-11) begins at the spot
+const dayStart = (y, m, d) => { if (!TZ) return new Date(y, m, d).getTime(); const g = Date.UTC(y, m, d); return g - tzOff(g - tzOff(g)); };
+const midnight = t => { if (!TZ) { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); } const p = wallParts(t); return dayStart(p.year, p.month - 1, p.day); };
+const fmtT = t => t ? new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone: TZ }) : '—';
+const fmtD = t => new Date(t).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', timeZone: TZ });
+// This device's own clock: catches, photos and "last saved"
+const devT = t => t ? new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '—';
+const devD = t => new Date(t).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+const dkey = t => { const d = wall(t); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+function syncZone() {
+  if (!WEB) return;
+  const sp = spot(), z = sp && typeof spotTz === 'function' ? spotTz(sp) : '';
+  let next = z && z !== DEVICE_TZ ? z : undefined;
+  if (next) { try { wallFmt(next); } catch (e) { next = undefined; } }
+  if (next === TZ) return;
+  const today = state.day0 === midnight(Date.now()), [y, m, d] = dkey(state.day0).split('-').map(Number);
+  TZ = next;
+  state.day0 = today ? midnight(Date.now()) : dayStart(y, m - 1, d); // keep the chosen date
+}
+function zoneName() { try { return new Intl.DateTimeFormat('en-US', { timeZone: TZ, timeZoneName: 'long' }).formatToParts(new Date(state.day0 + 43200e3)).find(p => p.type === 'timeZoneName').value; } catch (e) { return TZ; } }
 const MONTHS = 'JFMAMJJASOND'.split('');
 const SPMAP = Object.fromEntries(SPECIES.map(s => [s.id, s]));
 const WEB = typeof WEB_BUILD !== 'undefined';
@@ -1968,6 +1993,7 @@ function toast(m) { const el = $('#toast'); el.textContent = m; el.style.display
 
 // ===== Render =====
 function render() {
+  syncZone();
   const lg = document.getElementById("logo"); if (lg && !lg.innerHTML) lg.innerHTML = Art.logo;
   $('#flyseg').innerHTML = `<button class="${!state.fly ? 'on' : ''}" data-fly="0">Conventional</button><button class="${state.fly ? 'on' : ''}" data-fly="1">Fly</button>`;
   if (WEB && !featOn('map') && state.tab === 'map') state.tab = 'forecast';
@@ -2003,9 +2029,9 @@ function topControls() {
     const t0 = midnight(today + i * 864e5 + 3 * 3600e3);
     const { res } = scoreAll(t0); const r = chosen(res); const v = r ? r.day : 0; const [, n] = Engine.rating(v);
     const col = ['#5c6e7c', '#8aa0b2', 'var(--accent2)', '#7fd88e', 'var(--accent)'][n];
-    strip += `<button class="day ${t0 === state.day0 ? 'on' : ''}" data-day="${t0}"><b>${i === 0 ? 'Today' : new Date(t0).toLocaleDateString([], { weekday: 'short' })}</b><span>${new Date(t0).getDate()}</span><i style="background:${col}"></i></button>`;
+    strip += `<button class="day ${t0 === state.day0 ? 'on' : ''}" data-day="${t0}"><b>${i === 0 ? 'Today' : wall(t0).toLocaleDateString([], { weekday: 'short' })}</b><span>${wall(t0).getDate()}</span><i style="background:${col}"></i></button>`;
   }
-  return `<div class="row">${spotSel}${WEB ? '<button class="btn sm ghost" data-locate="1" style="flex:0 0 auto">📍</button><button class="btn sm ghost" data-addspot2="1" style="flex:0 0 auto">+ Spot</button>' : ''}</div><div class="row" style="margin-top:8px">${spSel}<input type="date" id="datePick" value="${dkey(state.day0)}" style="flex:0 0 140px"></div><div class="days">${strip}</div>`;
+  return `<div class="row">${spotSel}${WEB ? '<button class="btn sm ghost" data-locate="1" style="flex:0 0 auto">📍</button><button class="btn sm ghost" data-addspot2="1" style="flex:0 0 auto">+ Spot</button>' : ''}</div><div class="row" style="margin-top:8px">${spSel}<input type="date" id="datePick" value="${dkey(state.day0)}" style="flex:0 0 140px"></div><div class="days">${strip}</div>${TZ ? `<div class="small muted" style="margin:6px 0">🕒 Times are in the spot’s time zone: ${esc(zoneName())}.</div>` : ''}`;
 }
 
 function viewForecast() {
@@ -2393,7 +2419,7 @@ document.addEventListener('change', e => {
   const id = e.target.id;
   if (id === 'spotSel') { state.spotId = e.target.value; state.settings.spotId = state.spotId; if (state.spId !== 'auto' && !eligible(spot()).find(s => s.id === state.spId)) state.spId = 'auto'; Store.saveSettings(); render(); }
   else if (id === 'spSel') { state.spId = e.target.value; render(); }
-  else if (id === 'datePick') { const [y, m, dd] = e.target.value.split('-').map(Number); if (y) { state.day0 = new Date(y, m - 1, dd).getTime(); render(); } }
+  else if (id === 'datePick') { const [y, m, dd] = e.target.value.split('-').map(Number); if (y) { state.day0 = dayStart(y, m - 1, dd); render(); } }
   else if (['cPress', 'cWind', 'cTemp', 'cSky', 'cClar', 'cFace'].includes(id)) {
     const k = dkey(state.day0), c = { ...(state.settings.cond[dkey(state.day0)] || {}) };
     c.pressure = $('#cPress').value; c.wind = $('#cWind').value === '' ? '' : +$('#cWind').value; c.wtemp = $('#cTemp').value; c.sky = $('#cSky').value; c.clarity = $('#cClar').value; if (WEB && $('#cFace')) { const f = $('#cFace').value, sid = spot().id; state.settings.facing = state.settings.facing || {}; if (f) state.settings.facing[sid] = f; else delete state.settings.facing[sid];
@@ -2597,7 +2623,7 @@ function viewWeek() {
   if (!list.length) return '';
   let top = null;
   const rows = list.map(sp => ({ sp, cells: days.map(d => { const c = weekCell(sp, d); if (c && (!top || c.v > top.v)) top = { ...c, sp, d }; return c; }) }));
-  const head = days.map((d, i) => { const dt = new Date(d); return `<th>${i === 0 ? 'Today' : dt.toLocaleDateString([], { weekday: 'short' })}<br><b>${dt.getDate()}</b></th>`; }).join('');
+  const head = days.map((d, i) => { const dt = wall(d); return `<th>${i === 0 ? 'Today' : dt.toLocaleDateString([], { weekday: 'short' })}<br><b>${dt.getDate()}</b></th>`; }).join('');
   const body = rows.map(({ sp, cells }) => `<tr><td class="wsp">${esc(sp.name)}</td>${cells.map((c, i) => {
     if (!c) return '<td><span class="wc none">–</span></td>';
     const [, n] = Engine.rating(c.v), isTop = top && top.sp === sp && top.d === days[i];
@@ -2897,7 +2923,7 @@ function drawMap() {
     cs.forEach(({ c, lat, lng, exact }) => {
       const s = SPMAP[c.species], html = `<div class="cpin${exact ? '' : ' approx'}">${Art.has(c.species) ? Art.fish(c.species, { w: 40 }) : '🐟'}</div>`;
       L.marker([lat, lng], { icon: L.divIcon({ html, className: 'mpinwrap', iconSize: [40, 22], iconAnchor: [20, 11] }) })
-        .bindPopup(`${photoTag(c, 'pop')}<b>${esc(s ? s.name : c.species)}</b>${c.length ? ` · ${esc(c.length)}"` : ''}${c.weight ? ` · ${esc(c.weight)} lb` : ''}<br>${fmtD(c.ts)} ${fmtT(c.ts)}${c.bait ? '<br>' + esc(c.bait) : ''}${exact ? '' : '<br><span class="small">Placed at the spot (no exact GPS)</span>'}`).addTo(g);
+        .bindPopup(`${photoTag(c, 'pop')}<b>${esc(s ? s.name : c.species)}</b>${c.length ? ` · ${esc(c.length)}"` : ''}${c.weight ? ` · ${esc(c.weight)} lb` : ''}<br>${devD(c.ts)} ${devT(c.ts)}${c.bait ? '<br>' + esc(c.bait) : ''}${exact ? '' : '<br><span class="small">Placed at the spot (no exact GPS)</span>'}`).addTo(g);
       pts.push([lat, lng]);
     });
     MAP.layers.catches = g.addTo(m);
@@ -2962,7 +2988,7 @@ function viewPhoto(id) {
   const src = photoSrc(c, true) || photoSrc(c, false);
   $('#sheet').innerHTML = `<div class="in"><div class="hrow"><h2 style="flex:1;margin:0">${esc(SPMAP[c.species] ? SPMAP[c.species].name : c.species)}</h2><button class="btn sm ghost" data-close="1">Close</button></div>
    ${src ? `<img src="${esc(src)}" alt="Catch photo" style="width:100%;border-radius:12px;margin-top:10px">` : '<div class="small muted">Loading photo…</div>'}
-   <div class="small muted" style="margin-top:6px">${fmtD(c.ts)} ${fmtT(c.ts)}${c.length ? ` · ${esc(c.length)}"` : ''}${c.weight ? ` · ${esc(c.weight)} lb` : ''}</div>
+   <div class="small muted" style="margin-top:6px">${devD(c.ts)} ${devT(c.ts)}${c.length ? ` · ${esc(c.length)}"` : ''}${c.weight ? ` · ${esc(c.weight)} lb` : ''}</div>
    <button class="btn ghost" data-edit="${esc(c.id)}" style="margin-top:10px">Edit catch</button></div>`;
   $('#sheet').classList.add('on');
   if (c.photo && !PHOTO_URL[c.photo]) { const t = setInterval(() => { if (PHOTO_URL[c.photo]) { clearInterval(t); if ($('#sheet').classList.contains('on')) viewPhoto(id); } }, 300); setTimeout(() => clearInterval(t), 8000); }
@@ -3310,7 +3336,7 @@ function offlineBanner() {
   if (navigator.onLine !== false) return '';
   const k = Object.keys(localStorage).filter(x => x.startsWith('ff.wx.')).map(x => { try { return JSON.parse(localStorage.getItem(x)).fetched; } catch (e) { return 0; } });
   const t = k.length ? Math.max(...k) : 0;
-  return `<div class="alert">📴 <b>You're offline.</b> Showing the forecast saved ${t ? fmtD(t) + ' ' + fmtT(t) : 'earlier'} — tides and sun/moon are still exact; weather is the last forecast downloaded.</div>`;
+  return `<div class="alert">📴 <b>You're offline.</b> Showing the forecast saved ${t ? devD(t) + ' ' + devT(t) : 'earlier'} — tides and sun/moon are still exact; weather is the last forecast downloaded.</div>`;
 }
 window.addEventListener('online', () => render());
 window.addEventListener('offline', () => render());
@@ -3329,7 +3355,7 @@ async function prepOffline(btn) {
 function offlineCard() {
   const at = state.settings.offlineAt;
   return `<div class="card"><h2>Offline</h2><div class="small">The app works without signal: tides, sun and moon are calculated on your phone, and the last weather forecast and map tiles you viewed are saved. Before a trip out of range, save all your spots for the week.</div>
-   <div class="row" style="margin-top:8px"><button class="btn ghost" data-prepoffline="1">⬇ Save my spots for offline</button></div>${at ? `<div class="note">Last saved ${fmtD(at)} ${fmtT(at)}.</div>` : ''}</div>`;
+   <div class="row" style="margin-top:8px"><button class="btn ghost" data-prepoffline="1">⬇ Save my spots for offline</button></div>${at ? `<div class="note">Last saved ${devD(at)} ${devT(at)}.</div>` : ''}</div>`;
 }
 
 // ---------- Trip report: one day at one spot — the forecast, the conditions and what you caught ----------
@@ -3574,7 +3600,7 @@ async function runWaterCheck(file) {
   if (ex) {
     const old = ex.takenMs && Math.abs(Date.now() - ex.takenMs) > 45 * 60e3;
     const L = lightFromEV(ex.ev);
-    if (old) lines.push(`<div class="small muted">This photo was taken ${fmtD(ex.takenMs)} ${fmtT(ex.takenMs)}, so its light level isn't used for right now.</div>`);
+    if (old) lines.push(`<div class="small muted">This photo was taken ${devD(ex.takenMs)} ${devT(ex.takenMs)}, so its light level isn't used for right now.</div>`);
     else { res.ev = Math.round(ex.ev * 10) / 10; res.light = L.band; res.lightLabel = L.label; lines.push(`<div class="kvrow"><span>☀️ Light</span><b>${esc(L.label)}</b></div>`); }
   } else lines.push('<div class="small muted">No exposure data in this photo (some apps strip it) — light comes from the sun angle and cloud forecast instead.</div>');
   out.innerHTML = lines.join('') + (Cloud.user ? '<div class="small muted">🔎 Reading the water…</div>' : '');
@@ -5860,7 +5886,7 @@ async function runPhotoLog(file) {
   const lines = []; const show = extra => { out.innerHTML = `<div class="small">${lines.join('<br>')}</div>${extra || ''}`; };
   let exif = {}; try { exif = readExif(await file.arrayBuffer()); } catch (e) { }
   const d = { ts: exif.time || Date.now(), tsSrc: exif.time ? 'photo' : 'now', lat: exif.lat, lng: exif.lng, posSrc: exif.lat != null ? 'photo' : '', file };
-  lines.push(`🕒 ${d.tsSrc === 'photo' ? 'Taken' : 'Time'}: <b>${fmtD(d.ts)} ${fmtT(d.ts)}</b>${d.tsSrc === 'photo' ? ' (from photo)' : ' (now — the photo had no time)'}`);
+  lines.push(`🕒 ${d.tsSrc === 'photo' ? 'Taken' : 'Time'}: <b>${devD(d.ts)} ${devT(d.ts)}</b>${d.tsSrc === 'photo' ? ' (from photo)' : ' (now — the photo had no time)'}`);
   show();
   if (d.lat == null && navigator.geolocation && Math.abs(Date.now() - d.ts) < 3 * 3600e3) {
     lines.push('📍 Getting your position…'); show();
