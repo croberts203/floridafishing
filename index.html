@@ -1669,18 +1669,35 @@ function spotZone(sp) {
   const want = sp.zone || (state.settings.zoneFor || {})[sp.id] || pt.zone;
   return m.zones[want] ? m.zones[want] : (ids.length ? m.zones[ids.sort()[0]] : null);
 }
+// Advisories written in the forecast text itself ("SMALL CRAFT ADVISORY IN EFFECT THROUGH MONDAY MORNING").
+// The live alerts feed can be slow or down, so the text counts too. day and issuedDay are 'YYYY-MM-DD' at the spot.
+function headlineHazards(headlines, issuedDay, day) {
+  const D = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'], base = Date.parse(issuedDay + 'T00:00:00Z');
+  const named = s => { const m = (s || '').match(/(SUN|MON|TUES|WEDNES|THURS|FRI|SATUR)DAY/); return m ? new Date(base + ((D.indexOf(m[0]) - new Date(base).getUTCDay() + 7) % 7) * 864e5).toISOString().slice(0, 10) : issuedDay; };
+  const out = { sca: false, gale: false };
+  for (const raw of headlines || []) {
+    const h = String(raw).toUpperCase();
+    const gale = /\b(GALE|STORM|HURRICANE|TYPHOON)\b[A-Z ]*\b(WARNING|WATCH)\b/.test(h), sca = /SMALL CRAFT ADVISORY|HAZARDOUS SEAS/.test(h);
+    if (!gale && !sca) continue;
+    const end = h.match(/^(.*)\b(?:THROUGH|UNTIL|TO)\b(.*)$/), from = (end ? end[1] : h).match(/\bFROM\b(.*)$/);
+    const a = named(from && from[1]); let b = named(end ? end[2] : h); if (b < a) b = new Date(Date.parse(b + 'T00:00:00Z') + 7 * 864e5).toISOString().slice(0, 10);
+    if (day >= a && day <= b) { if (gale) out.gale = true; if (sca) out.sca = true; }
+  }
+  return out;
+}
 // Same shape the app's marine card and safety checks use
 function natMarineFor(sp, t0) {
   if (['fresh'].includes(sp.water)) return null;
   const m = natMarine(sp); const z = spotZone(sp); if (!m || !z) return null;
   const k = dkey(t0), per = z.periods.filter(p => p.date === k);
   const al = natAlerts(z.id).filter(a => (isNaN(a.onset) || a.onset < t0 + 864e5) && (isNaN(a.ends) || a.ends > t0));
-  const scaA = al.some(a => /small craft|hazardous seas/i.test(a.event)), galeA = al.some(a => /gale|storm|hurricane|tropical storm/i.test(a.event));
+  const hz = headlineHazards(z.headlines, dkey(Date.parse(m.issued)), k);
+  const scaA = hz.sca || al.some(a => /small craft|hazardous seas/i.test(a.event)), galeA = hz.gale || al.some(a => /gale|storm|hurricane|tropical storm/i.test(a.event));
   const per2 = per.map(p => ({ ...p, sca: p.sca || scaA, gale: p.gale || galeA }));
   const sca = per2.some(p => p.sca) || scaA, gale = per2.some(p => p.gale) || galeA;
   return { inner: per2, outer: [], sca, scaOuter: sca, gale, seasIn: Math.max(0, ...per2.map(p => +p.seasHi || 0)), seasOut: Math.max(0, ...per2.map(p => +p.seasHi || 0)),
     headlines: Array.from(new Set(al.map(a => a.event + (isNaN(a.ends) ? '' : ' until ' + new Date(a.ends).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit', timeZone: TZ }))).concat(z.headlines))), headlinesOut: [],
-    issued: Date.parse(m.issued), issuedText: m.issuedText, stale: (Date.now() - Date.parse(m.issued)) / 3600e3 > 18, has: per2.length > 0, zone: z, office: m.office, zones: m.zones };
+    issued: Date.parse(m.issued), issuedText: m.issuedText, stale: (Date.now() - Date.parse(m.issued)) / 3600e3 > 18, has: per2.length > 0, alertsIn: !!NAT.alerts[z.id], zone: z, office: m.office, zones: m.zones };
 }
 
 // ---- Places: city search (Open-Meteo geocoding) ----
@@ -5739,9 +5756,9 @@ viewMarine = function () {
   }
   const pr = p => `<div class="win" style="border-color:${p.gale ? 'var(--bad)' : p.sca ? 'var(--accent2)' : 'var(--accent)'}"><b>${esc(p.name)}</b> ${p.gale ? '<span class="tag" style="background:var(--bad);color:#fff;border-color:var(--bad)">Gale+</span>' : p.sca ? '<span class="tag hot">SCA</span>' : ''}<div class="small">${esc(p.wind)}${p.ktLo != null ? ` (${Math.round(p.ktLo * 1.15)}–${Math.round(p.ktHi * 1.15)} mph)` : ''}</div><div class="small">${esc(p.seas || '')}</div>${p.icw ? `<div class="small muted">${esc(p.icw)}</div>` : ''}</div>`;
   const zoneOpts = Object.values(mf.zones).sort((a, b) => a.id.localeCompare(b.id)).map(z => `<option value="${esc(z.id)}" ${z.id === mf.zone.id ? 'selected' : ''}>${esc(z.id)} — ${esc(z.name.slice(0, 70))}</option>`).join('');
-  return `<div class="card" id="marine"><div class="hrow"><h2 style="flex:1;margin:0">Small craft advisory & seas</h2>${mf.gale ? '<span class="score" style="background:var(--bad);color:#fff">GALE</span>' : mf.sca ? '<span class="score s2">SCA</span>' : mf.has ? '<span class="score s4">OK</span>' : ''}</div>
+  return `<div class="card" id="marine"><div class="hrow"><h2 style="flex:1;margin:0">Small craft advisory & seas</h2>${mf.gale ? '<span class="score" style="background:var(--bad);color:#fff">GALE</span>' : mf.sca ? '<span class="score s2">SCA</span>' : mf.has ? (mf.alertsIn ? '<span class="score s4" style="font-size:13px;white-space:nowrap">No advisory</span>' : '<span class="tag">Checking alerts…</span>') : ''}</div>
    <label>Marine zone</label><select id="zoneSel">${zoneOpts}</select>
-   ${mf.headlines.length ? `<div class="alert" style="margin-top:8px">${mf.headlines.map(esc).join('<br>')}</div>` : '<div class="small muted" style="margin-top:6px">No advisories in effect for this zone.</div>'}
+   ${mf.headlines.length ? `<div class="alert" style="margin-top:8px">${mf.headlines.map(esc).join('<br>')}</div>` : `<div class="small muted" style="margin-top:6px">${mf.alertsIn ? 'No advisories in effect for this zone.' : 'Live NWS alerts haven’t loaded yet, so check for advisories before you go.'}</div>`}
    ${mf.inner.length ? mf.inner.map(pr).join('') : `<div class="small muted">The current forecast doesn’t reach ${fmtD(state.day0)}.</div>`}
    <div class="note">NWS ${esc(mf.office)} forecast${mf.issuedText ? ', issued ' + esc(mf.issuedText) : ''}${mf.stale ? ' — <b>more than 18 hours old</b>' : ''}. Advisories come live from NWS alerts. Always check ${link} before heading out.</div></div>`;
 };

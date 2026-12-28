@@ -30,6 +30,13 @@ try { scripts.forEach(s => new vm.Script(s)); ok(scripts.length > 0, `page scrip
   ok(res.every(r => r.day >= 0 && r.day <= 100 && r.series.length === 96), 'scores are 0-100 with 96 time steps');
   ok(day.ast.sunrise && day.ast.sunset && day.ast.sunset > day.ast.sunrise, 'sunrise/sunset computed');
   ok(!SPECIES.some(s => !Array.isArray(s.temp) || s.temp.length !== 4), 'every species has a temperature range');
+  // advisories written in the forecast text must be flagged on the right days (safety)
+  const hh = vm.runInNewContext('(' + fs.readFileSync(path.join(__dirname, 'natl.js'), 'utf8').match(/function headlineHazards[\s\S]*?\n}/)[0] + ')');
+  const days = (t, from = '2026-12-27') => ['2026-12-27', '2026-12-28', '2026-12-29', '2026-12-30'].map(d => { const r = hh([t], from, d); return r.gale ? 'G' : r.sca ? 'S' : '-'; }).join('');
+  const cases = [['SMALL CRAFT ADVISORY IN EFFECT THROUGH MONDAY MORNING', 'SS--'], ['SMALL CRAFT ADVISORY IN EFFECT FROM 7 PM EST THIS EVENING THROUGH MONDAY MORNING', 'SS--'],
+    ['SMALL CRAFT ADVISORY IN EFFECT FROM MONDAY EVENING THROUGH TUESDAY AFTERNOON', '-SS-'], ['GALE WARNING IN EFFECT UNTIL 6 AM EST TUESDAY', 'GGG-'], ['SMALL CRAFT ADVISORY IN EFFECT UNTIL 10 PM EST THIS EVENING', 'S---'],
+    ['SMALL CRAFT SHOULD EXERCISE CAUTION', '----'], ['SMALL CRAFT ADVISORY IN EFFECT', 'S---'], ['TROPICAL STORM WARNING IN EFFECT', 'G---']];
+  cases.forEach(([t, want]) => ok(days(t) === want, `advisory days: ${t} → ${days(t)}`));
   fs.rmSync(tmp, { recursive: true, force: true });
   console.log(fail ? `\n${fail} check(s) failed` : '\nall checks passed'); process.exit(fail ? 1 : 0);
 })();
