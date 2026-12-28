@@ -558,6 +558,11 @@ const $ = (s,el=document)=>el.querySelector(s), $$=(s,el=document)=>[...el.query
 const esc = s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function toast(msg){ const t=document.createElement("div"); t.className="toast"; t.textContent=msg; document.body.appendChild(t); setTimeout(()=>t.remove(),2600); }
 const shopUrl = q => "https://www.google.com/search?tbm=shop&q="+encodeURIComponent(q+" fishing");
+/* Amazon Associates: tag from the one shared Tie & Tide file (empty until the account is approved). */
+const AFF={amazon_tag:"",amazon_disclosure:"As an Amazon Associate, Tie & Tide earns from qualifying purchases."};
+fetch("https://app.flytyingrecipes.org/affiliates.json",{cache:"no-cache"}).then(r=>r.ok?r.json():null).then(j=>{ if(j){ Object.assign(AFF,j); if(S.tab==="shop") render(); } }).catch(()=>{});
+const amzTagged=()=>/^[a-z0-9-]{3,40}-2\d$/i.test(AFF.amazon_tag||"");
+const amazonUrl=q=>{ const u=new URL("https://www.amazon.com/s"); u.searchParams.set("k",/fish|lure|hook|line|leader|bait|sinker|swivel|rod|reel|jig/i.test(q)?q:q+" fishing"); if(amzTagged()) u.searchParams.set("tag",AFF.amazon_tag); return u.toString(); };
 const itemCat = it => (KIND[it.kind]||KIND.other).cat;
 const isLow = it => it.low>0 ? it.qty<=it.low : it.qty<=0;
 function sheet(html){ const s=document.createElement("div"); s.className="sheet"; s.innerHTML=`<div>${html}</div>`; s.addEventListener("click",e=>{ if(e.target===s) s.remove(); }); document.body.appendChild(s); $$(".x",s).forEach(b=>b.onclick=()=>s.remove()); return s; }
@@ -858,14 +863,17 @@ function shopList(){
 function renderShop(){
   const m=$("#main"), list=shopList(), todo=list.filter(x=>!x.done), done=S.shop.filter(x=>x.done);
   const row=x=>`<div class="item"><div class="ic">${x.low?"⚠️":"🛒"}</div><div class="nm"><b>${esc(x.name)}</b><span>${x.low?`${x.low.qty>0?`Down to ${x.low.qty}`:"Out"} · from your box`:x.from==="Pack"?"Missing for your trip":"Added by you"}</span></div>
-    <a class="btn sm" href="${shopUrl(x.name)}" target="_blank" rel="noopener">Shop</a><button class="btn sm pri" data-got="${x.id}">Got it</button></div>`;
-  m.innerHTML=`<div class="card"><h2>Shopping list</h2>${todo.length?todo.map(row).join(""):`<p class="muted small" style="margin:0">Nothing to buy. Items you run low on, and anything missing for a trip, show up here.</p>`}
+    <a class="btn sm" href="${amazonUrl(x.name)}" target="_blank" rel="noopener sponsored" title="Order on Amazon">Amazon ↗</a><a class="btn sm" href="${shopUrl(x.name)}" target="_blank" rel="noopener" title="Compare prices">Compare</a><button class="btn sm pri" data-got="${x.id}">Got it</button></div>`;
+  m.innerHTML=`${todo.length?`<div class="card"><div class="row" style="align-items:center;gap:8px"><div style="flex:1"><h2 style="margin:0">Order from Amazon</h2><span class="small muted">${todo.length} thing${todo.length===1?"":"s"} you're out of or missing</span></div><button class="btn pri" id="amzNext" style="flex:0 0 auto">Shop the list ↗</button></div><p class="small muted" style="margin:8px 0 0">Opens one item at a time; tap again for the next. Tap Got it when it arrives and it goes into your box.</p></div>`:""}
+  <div class="card"><h2>Shopping list</h2>${todo.length?todo.map(row).join(""):`<p class="muted small" style="margin:0">Nothing to buy. Items you run low on, and anything missing for a trip, show up here.</p>`}
   <div class="row" style="margin-top:12px"><input id="sAdd" placeholder="Add something (e.g. 30 lb leader)"><button class="btn" id="sAddB" style="flex:0 0 auto">Add</button></div></div>
   <div class="card"><h2>My tackle shop</h2><p class="small muted" style="margin-top:0">So you can call ahead for live bait or anything you're missing.</p>
   <div class="row"><div><label>Shop name</label><input id="shN" value="${esc(S.settings.shopName||"")}" placeholder="e.g. Strike Zone Fishing"></div><div><label>Phone</label><input id="shP" type="tel" value="${esc(S.settings.shopPhone||"")}"></div></div>
   ${S.settings.shopPhone?`<a class="btn" style="margin-top:10px;width:100%" href="tel:${esc(S.settings.shopPhone)}">📞 Call ${esc(S.settings.shopName||"my shop")}</a>`:""}</div>
   ${done.length?`<div class="card"><div class="row" style="align-items:center"><h2 style="margin:0">Bought</h2><button class="btn sm" id="sClear" style="flex:0 0 auto">Clear</button></div>${done.map(x=>`<div class="item"><div class="ic">✅</div><div class="nm"><b style="color:var(--muted)">${esc(x.name)}</b></div></div>`).join("")}</div>`:""}`;
   $$("[data-got]",m).forEach(b=>b.onclick=()=>gotIt(b.dataset.got));
+  if(amzTagged()) m.insertAdjacentHTML("beforeend",`<p class="small muted" style="margin:4px 4px 16px">${esc(AFF.amazon_disclosure)}</p>`);
+  const an=$("#amzNext"); if(an){ let at=0; an.onclick=()=>{ if(at>=todo.length){ at=0; an.textContent="Shop the list ↗"; return; } window.open(amazonUrl(todo[at++].name),"_blank","noopener"); an.textContent=at<todo.length?`Next: ${at+1} of ${todo.length} ↗`:"Start over ↺"; }; }
   const add=()=>{ const v=$("#sAdd").value.trim(); if(!v) return; addShop(v,"me"); renderShop(); };
   $("#sAddB").onclick=add; $("#sAdd").onkeydown=e=>{ if(e.key==="Enter") add(); };
   $("#shN").onchange=e=>{ S.settings.shopName=e.target.value.trim(); save(); renderShop(); };

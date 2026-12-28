@@ -2656,13 +2656,17 @@ const GEAR = {
   bleed: { n: 'Bleeding knife and an ice slurry', why: 'Bleeding and icing right away gives a much milder fillet.', q: 'fish bleeding knife' },
 };
 const BASE_GEAR = ['fillet', 'sharpener', 'glove', 'board', 'bags'];
+// Amazon Associates: tag from the one shared Tie & Tide file (empty until the account is approved).
+const AFF = { amazon_tag: '', amazon_disclosure: 'As an Amazon Associate, Tie & Tide earns from qualifying purchases.' };
+try { fetch('https://app.flytyingrecipes.org/affiliates.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).then(j => { if (j) Object.assign(AFF, j); }).catch(() => {}); } catch (e) {}
+const affTagged = () => /^[a-z0-9-]{3,40}-2\d$/i.test(AFF.amazon_tag || '');
 const SHOPS = {
   google: { n: 'Google Shopping', u: q => 'https://www.google.com/search?tbm=shop&q=' + encodeURIComponent(q) },
-  amazon: { n: 'Amazon', u: q => 'https://www.amazon.com/s?k=' + encodeURIComponent(q) },
+  amazon: { n: 'Amazon', u: q => { const u = new URL('https://www.amazon.com/s'); u.searchParams.set('k', q); if (affTagged()) u.searchParams.set('tag', AFF.amazon_tag); return u.toString(); } },
   walmart: { n: 'Walmart', u: q => 'https://www.walmart.com/search?q=' + encodeURIComponent(q) },
   ebay: { n: 'eBay', u: q => 'https://www.ebay.com/sch/i.html?_nkw=' + encodeURIComponent(q) },
 };
-const cleanShop = () => { const k = lsGet('ff.shop', 'google'); return SHOPS[k] ? k : 'google'; };
+const cleanShop = () => { const k = lsGet('ff.shop', 'amazon'); return SHOPS[k] ? k : 'amazon'; };
 function cleanList() {
   const all = (typeof SPMAP !== 'undefined' ? Object.values(SPMAP) : SPECIES).filter(s => CLEAN[s.id]);
   const here = new Set(eligible(spot()).map(s => s.id));
@@ -2690,8 +2694,8 @@ function viewClean() {
   html += `<div class="small" style="margin:10px 0 0"><a href="${search}" target="_blank" rel="noopener">More videos on YouTube ›</a> · <a href="#" data-tabgo="species">Size &amp; bag limits ›</a></div></div>`;
   if (c.v) {
     const gear = [...new Set([...BASE_GEAR.slice(0, 1), ...(c.g || []), ...BASE_GEAR.slice(1)])];
-    html += `<div class="card"><h2>Recommended equipment</h2>${gear.map(k => { const g = GEAR[k]; return `<div class="gearrow"><div style="flex:1;min-width:0"><b>${esc(g.n)}</b><div class="small muted">${esc(g.why)}</div></div><a class="gearbuy" href="${SHOPS[shop].u(g.q)}" target="_blank" rel="noopener">Shop ›</a></div>`; }).join('')}
-      <div class="small muted" style="margin-top:10px">Shop at <select id="cleanShop" style="width:auto;display:inline-block;padding:4px 8px">${Object.entries(SHOPS).map(([k, s]) => `<option value="${k}" ${k === shop ? 'selected' : ''}>${s.n}</option>`).join('')}</select></div>
+    html += `<div class="card"><h2>Recommended equipment</h2>${gear.map(k => { const g = GEAR[k]; return `<div class="gearrow"><div style="flex:1;min-width:0"><b>${esc(g.n)}</b><div class="small muted">${esc(g.why)}</div></div><a class="gearbuy" href="${SHOPS[shop].u(g.q)}" target="_blank" rel="noopener${shop === 'amazon' ? ' sponsored' : ''}">${shop === 'amazon' ? 'Amazon ›' : 'Shop ›'}</a></div>`; }).join('')}
+      <div class="small muted" style="margin-top:10px">Shop at <select id="cleanShop" style="width:auto;display:inline-block;padding:4px 8px">${Object.entries(SHOPS).map(([k, s]) => `<option value="${k}" ${k === shop ? 'selected' : ''}>${s.n}</option>`).join('')}</select>${shop === 'amazon' && affTagged() ? ` · ${esc(AFF.amazon_disclosure)}` : ''}</div>
       <div class="small muted" style="margin-top:6px">Links open a product search so you can compare prices. Local tackle shops carry most of this too.</div></div>`;
   }
   html += `<div class="card"><h2>Keep it fresh</h2><div class="small">• Ice fish right away, ideally in an ice-and-saltwater slurry.<br>• Clean them within a few hours, keeping the knife and board cold and clean.<br>• Many states require some fish to stay whole until you're off the water, so check the rules before filleting on the boat.<br>• Rinse fillets, pat them dry, and refrigerate or vacuum seal and freeze.</div></div>`;
