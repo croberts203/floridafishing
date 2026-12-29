@@ -14,6 +14,8 @@ node src/build.js     # rebuilds index.html etc. in the repo root
 node src/test.js      # checks the build matches src/, the page parses, and the forecast engine works
 ```
 
+`src/pages.js` also builds the search pages (`times/<place>/`, `solunar/`) and `sitemap.xml`. To add a place, add a line to `PLACES` there; never edit those pages by hand.
+
 Commit `src/` together with the regenerated files. GitHub runs `node src/test.js` on every push (Actions → "Check site");
 a red ✗ means a generated file was edited by hand or something broke. Before pushing, pull first — another session may have pushed.
 

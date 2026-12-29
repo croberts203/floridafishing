@@ -2203,7 +2203,7 @@ function viewForecast() {
    <div class="kv"><b>${fmtT(a.sunrise)}</b><span>Sunrise (first light ${fmtT(a.dawn)})</span></div><div class="kv"><b>${fmtT(a.sunset)}</b><span>Sunset (last light ${fmtT(a.dusk)})</span></div>
    <div class="kv"><b>${esc(a.phaseName)}</b><span>${Math.round(a.illum * 100)}% illuminated</span></div><div class="kv"><b>${fmtT(a.moonrise)} / ${fmtT(a.moonset)}</b><span>Moonrise / moonset</span></div></div>
    <div style="margin-top:8px">${maj.map(t => `<span class="tag hot">Major ${fmtT(t - 3600e3)}–${fmtT(t + 3600e3)}</span>`).join('')}${mins.map(t => `<span class="tag">Minor ${fmtT(t - 2700e3)}–${fmtT(t + 2700e3)}</span>`).join('')}</div>
-   <div class="note">Majors are when the moon is overhead or underfoot; minors are moonrise and moonset. ${Math.min(day.dFull, day.dNew) < 3 ? 'Near a new or full moon these periods tend to be stronger.' : ''}</div></div>`;
+   <div class="note">Majors are when the moon is overhead or underfoot; minors are moonrise and moonset. ${Math.min(day.dFull, day.dNew) < 3 ? 'Near a new or full moon these periods tend to be stronger.' : ''}${WEB ? ' <a href="/solunar/">30-day calendar</a> · <a href="/times/">times for other places</a>' : ''}</div></div>`;
   if (!WEB || featOn('marine')) html += viewMarine();
   if (!WEB || featOn('rules')) html += regsCard(r.sp, sp);
   // conditions
@@ -5035,6 +5035,19 @@ function hsDeepLink() {
     base();
     if (HS.map && HS._goto) { const g = HS._goto; HS._goto = null; if (HS.bases && hsCfg().water !== 'ocean') { Object.values(HS.bases).forEach(l => HS.map.removeLayer(l)); HS.bases['Satellite'].addTo(HS.map); } setTimeout(() => { HS.map.setView([g.lat, g.lng], g.z); hsStateLakes(); }, 120); }
   }; }
+// #add=lat,lng,Name (links on the times/ pages): opens "Add a fishing spot" with that place filled in, or the spot if it is already saved
+window.CAME_ADD = /^#add=/.test(location.hash || '');
+function addDeepLink() {
+  const m = (location.hash || '').match(/^#add=(-?[\d.]+),(-?[\d.]+),(.{1,80})$/); if (!m) return;
+  let name = m[3]; try { name = decodeURIComponent(m[3]); } catch (e) { }
+  const lat = +m[1], lng = +m[2]; history.replaceState(null, '', location.pathname + location.search);
+  if (!(Math.abs(lat) <= 90 && Math.abs(lng) <= 180)) return;
+  const had = (state.settings.mySpots || []).find(s => s.lat != null && distKm([s.lat, s.lng], [lat, lng]) < 1);
+  if (had) { state.spotId = had.id; state.settings.spotId = had.id; state.tab = 'forecast'; Store.saveSettings(); render(); window.scrollTo(0, 0); return; }
+  openAddSpot(); draftSpot(lat, lng, name);
+}
+window.addEventListener('hashchange', addDeepLink);
+setTimeout(addDeepLink, 900);
 window.addEventListener('hashchange', hsDeepLink);
 setTimeout(hsDeepLink, 700);
 
@@ -5588,7 +5601,7 @@ setTimeout(bcFromHash, 0);
     return true;
   }
   // run a tour a moment after a screen draws, once the elements exist
-  function later(id, steps, opt) { if (seen(id) && !(opt && opt.force)) return; setTimeout(function () { run(id, steps, opt); }, (opt && opt.delay) || 450); }
+  function later(id, steps, opt) { if (window.CAME_ADD && !(opt && opt.force)) return; /* came to add a spot: tips wait for the next visit */ if (seen(id) && !(opt && opt.force)) return; setTimeout(function () { run(id, steps, opt); }, (opt && opt.delay) || 450); }
   window.Tour = { run: run, later: later, reset: reset, seen: seen, active: function () { return !!active; } };
 })();
 

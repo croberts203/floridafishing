@@ -96,5 +96,18 @@ function hsDeepLink() {
     base();
     if (HS.map && HS._goto) { const g = HS._goto; HS._goto = null; if (HS.bases && hsCfg().water !== 'ocean') { Object.values(HS.bases).forEach(l => HS.map.removeLayer(l)); HS.bases['Satellite'].addTo(HS.map); } setTimeout(() => { HS.map.setView([g.lat, g.lng], g.z); hsStateLakes(); }, 120); }
   }; }
+// #add=lat,lng,Name (links on the times/ pages): opens "Add a fishing spot" with that place filled in, or the spot if it is already saved
+window.CAME_ADD = /^#add=/.test(location.hash || '');
+function addDeepLink() {
+  const m = (location.hash || '').match(/^#add=(-?[\d.]+),(-?[\d.]+),(.{1,80})$/); if (!m) return;
+  let name = m[3]; try { name = decodeURIComponent(m[3]); } catch (e) { }
+  const lat = +m[1], lng = +m[2]; history.replaceState(null, '', location.pathname + location.search);
+  if (!(Math.abs(lat) <= 90 && Math.abs(lng) <= 180)) return;
+  const had = (state.settings.mySpots || []).find(s => s.lat != null && distKm([s.lat, s.lng], [lat, lng]) < 1);
+  if (had) { state.spotId = had.id; state.settings.spotId = had.id; state.tab = 'forecast'; Store.saveSettings(); render(); window.scrollTo(0, 0); return; }
+  openAddSpot(); draftSpot(lat, lng, name);
+}
+window.addEventListener('hashchange', addDeepLink);
+setTimeout(addDeepLink, 900);
 window.addEventListener('hashchange', hsDeepLink);
 setTimeout(hsDeepLink, 700);

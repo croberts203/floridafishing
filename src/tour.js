@@ -77,6 +77,6 @@
     return true;
   }
   // run a tour a moment after a screen draws, once the elements exist
-  function later(id, steps, opt) { if (seen(id) && !(opt && opt.force)) return; setTimeout(function () { run(id, steps, opt); }, (opt && opt.delay) || 450); }
+  function later(id, steps, opt) { if (window.CAME_ADD && !(opt && opt.force)) return; /* came to add a spot: tips wait for the next visit */ if (seen(id) && !(opt && opt.force)) return; setTimeout(function () { run(id, steps, opt); }, (opt && opt.delay) || 450); }
   window.Tour = { run: run, later: later, reset: reset, seen: seen, active: function () { return !!active; } };
 })();
