@@ -352,7 +352,7 @@ function regsBody(id, sp) {
   if (WEB) { const st = rulesState(sp || spot()); if (st !== 'FL') return stateRegsBody(st, sp || spot(), id); }
   const raw = flRule(id, sp || spot()), r = ruleOn(raw, state.day0 + 43200e3); if (!r) return '<div class="small muted">We don’t have a rule summary for this fish here. Check <a href="https://myfwc.com/fishing/saltwater/recreational/" target="_blank" rel="noopener">MyFWC.com</a> before keeping one.</div>';
   return `<div class="grid2" style="margin-top:8px"><div class="kv"><b style="font-size:14px">${esc(r.size)}</b><span>Size</span></div><div class="kv"><b style="font-size:14px">${esc(r.bag)}</b><span>Bag limit</span></div></div>
-   <div class="small" style="margin-top:6px"><b>Season:</b> ${esc(r.season)}${r.notes ? ' · ' + esc(r.notes) : ''}</div>${WEB ? ruleChangeNote(raw) + flNearNote(id, sp || spot()) : ''}
+   <div class="small" style="margin-top:6px"><b>Season:</b> ${esc(r.season)}${r.notes ? ' · ' + esc(r.notes) : ''}</div>${WEB ? ruleChangeNote(raw) + flNearNote(id, sp || spot()) + (FL_PAGES[id] ? `<div class="small" style="margin-top:6px">${FL_PAGES[id].map(([u, l]) => `<a href="https://fishforecast.net/florida/${u}/" target="_blank" rel="noopener">${l}</a>`).join(' · ')}</div>` : '') : ''}
    ${WEB && state.geo ? `<div class="note">${esc(geoRegsNote())}</div>` : ''}<div class="note">${esc(regJurisdiction(sp || spot()))}. Summary checked ${r.checked || REGS_CHECKED}${r.verify ? ' — <b>not fully confirmed, verify</b>' : ''}. Rules change; confirm at <a href="${esc(r.url)}" target="_blank" rel="noopener">MyFWC.com</a> before keeping fish.</div>`;
 }
 

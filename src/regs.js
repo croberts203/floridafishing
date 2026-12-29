@@ -13,7 +13,7 @@ const REGS = {
   whiting: { size: 'None', bag: 'Not individually regulated — up to 100 lb per person with a recreational license', season: 'Open year-round', notes: 'Southern kingfish is not individually regulated in Florida state waters.', url: 'https://myfwc.com/fishing/saltwater/recreational/' },
   bluefish: { size: '12" fork length minimum', bag: '3 per person', season: 'Open year-round', notes: 'Atlantic state waters, Nassau through Miami-Dade.', url: 'https://myfwc.com/fishing/saltwater/recreational/bluefish/' },
   cobia: { size: '36" fork length minimum', bag: '1 per person or 2 per vessel, whichever is less', season: 'Open year-round', notes: 'Gulf and Atlantic state waters.', url: 'https://myfwc.com/fishing/saltwater/recreational/cobia/' },
-  tarpon: { size: '—', bag: 'Catch and release only (one $50 harvest tag per year, only for a potential IGFA record)', season: 'Catch and release, open year-round', noKeep: true, notes: 'Tarpon over 40" must stay in the water during release.', url: 'https://myfwc.com/fishing/saltwater/recreational/tarpon/' },
+  tarpon: { checked: '2026-12-29', size: '—', bag: 'Catch and release only (one tarpon tag per person per year, only when pursuing a state or world record)', season: 'Catch and release, open year-round', noKeep: true, notes: 'Tarpon over 40" (fork length) must stay in the water. Hook and line only.', url: 'https://myfwc.com/fishing/saltwater/recreational/tarpon/' },
   spanish: { size: '12" fork length minimum', bag: '15 per person', season: 'Open year-round', notes: '', url: 'https://myfwc.com/fishing/saltwater/recreational/spanish-mackerel/' },
   king: { size: '24" fork length minimum', bag: '2 per person', season: 'Open year-round', notes: 'Atlantic state waters. Hook and line or spearing only.', url: 'https://myfwc.com/fishing/saltwater/recreational/king-mackerel/' },
   tripletail: { size: '18" total length minimum', bag: '2 per person', season: 'Open year-round', notes: 'Hook and line only; no snatch hooks.', url: 'https://myfwc.com/fishing/saltwater/recreational/tripletail/' },
@@ -24,7 +24,7 @@ const REGS = {
   seabass: { checked: '2026-12-29', size: '13" total length minimum (Atlantic)', bag: '7 per person (Atlantic)', season: 'No closed season listed by FWC', notes: 'Hook and line or spear only. A dehooking tool and non-stainless hooks are required, and non-offset circle hooks north of 28° N.', url: 'https://myfwc.com/fishing/saltwater/recreational/black-sea-bass/' },
   striperfw: { checked: '2026-12-29', size: 'No minimum in most waters; only 6 may be 24" or longer', bag: '20 per day (striped, white and hybrid bass combined)', season: 'Open year-round', notes: 'Stricter limits: Suwannee River and waters north and west of it, 3 per day, 18" minimum. Lower Ochlockonee River, 3 per day, only 1 may be 24" or longer.', url: 'https://myfwc.com/fishing/freshwater/regulations/general/' },
   jack: { size: 'None', bag: 'Unregulated species', season: 'Open year-round', notes: '', url: 'https://myfwc.com/fishing/saltwater/recreational/' },
-  reef: { size: 'Varies by species', bag: 'Varies — snapper/grouper aggregates', season: 'Several species have closed or very short seasons (e.g., red snapper, gag/black grouper)', notes: 'Too many species and changes to list here — check FWC/federal rules before every trip.', url: 'https://myfwc.com/fishing/saltwater/recreational/', verify: true },
+  reef: { size: 'Varies by species', bag: 'Varies — snapper/grouper aggregates', season: 'Several species have closed or very short seasons (red snapper and gag dates are linked below)', notes: 'Too many species and changes to list here — check FWC/federal rules before every trip.', url: 'https://myfwc.com/fishing/saltwater/recreational/', verify: true },
   bass: { size: 'No minimum; only 1 may be 16" or longer', bag: '5 black bass per day', season: 'Open year-round', notes: 'Some lakes and Fish Management Areas have special rules.', url: 'https://myfwc.com/fishing/freshwater/regulations/general/' },
   bream: { size: 'None', bag: '50 panfish per day (combined: bluegill, redear, warmouth, stumpknocker, etc.)', season: 'Open year-round', notes: '', url: 'https://myfwc.com/fishing/freshwater/regulations/general/' },
   redear: { size: 'None', bag: '50 panfish per day (combined)', season: 'Open year-round', notes: '', url: 'https://myfwc.com/fishing/freshwater/regulations/general/' },
@@ -33,6 +33,20 @@ const REGS = {
   shad: { size: 'None', bag: '10 per day (American, hickory, Alabama shad & blueback herring combined)', season: 'Open year-round', notes: 'Hook and line only.', url: 'https://myfwc.com/fishing/freshwater/regulations/general/' },
   catfish: { size: 'None statewide', bag: 'Nongame fish — no statewide bag limit in fresh water', season: 'Open year-round', notes: 'Special rules on some Fish Management Areas; verify.', url: 'https://myfwc.com/fishing/freshwater/regulations/general/', verify: true },
 };
+// Reef fish whose seasons FWC sets by date each year (snappers, groupers and news pages read 2026-12-29). windows: open dates, inclusive.
+// closedThrough: known closed up to that day. After the last known date the pages say "Check FWC", never Open: add new dates here when FWC announces them.
+const FL_DATED = {
+  redsnapper: { checked: '2026-12-29', url: 'https://myfwc.com/fishing/saltwater/recreational/snappers/',
+    gulf: { size: '16" total length minimum', bag: '2 per person, within the 10-fish snapper total', season: 'Open daily through Jan 4, 2027. FWC has not listed later dates', windows: [['2026-12-01', '2027-01-04']] },
+    atl: { size: 'No minimum', bag: '1 per person, on declared trips only', season: 'Open Dec 1 – 31, 2026, for anglers who declare the trip with FWC first', windows: [['2026-12-01', '2026-12-31']] } },
+  gag: { checked: '2026-12-29', url: 'https://myfwc.com/fishing/saltwater/recreational/groupers/',
+    gulf: { size: '24" total length minimum', bag: '2 per person, within the 4-fish grouper total', season: 'Closed until Sep 1, 2027', closedThrough: '2027-08-31' },
+    atl: { size: '24" total length minimum', bag: '1 gag or black grouper per person, 2 per vessel, within the 3-fish grouper and tilefish total', season: 'Open May 1 – Aug 1', closed: [[8, 2, 4, 30]] } },
+};
+// Gray snapper in federal waters (REGS.mangrove holds the state-water rule)
+const FL_MANGROVE_FED = { size: '12" total length minimum (federal waters)', bag: '10 per person, within the 10-fish snapper total (federal waters)' };
+// Pages under /florida/ (built by season_pages.js) for a fish in the app
+const FL_PAGES = { snook: [['snook-season', 'Snook season by region']], redfish: [['redfish-season', 'Redfish limits by region']], trout: [['seatrout-season', 'Seatrout limits by region']], flounder: [['flounder-season', 'Flounder season dates']], mangrove: [['mangrove-snapper', 'State and federal limits']], sheepshead: [['sheepshead', 'Sheepshead limits']], blackdrum: [['black-drum', 'Black drum limits']], pompano: [['pompano', 'Pompano limits']], tarpon: [['tarpon-season', 'Tarpon rules']], reef: [['red-snapper-season', 'Red snapper season'], ['gag-grouper-season', 'Gag grouper season']] };
 // FWC saltwater management regions (red drum, spotted seatrout and snook pages, read 2026-12-28).
 const FL_REGIONS = {
   ne: { name: 'Northeast', span: 'Georgia border to New Smyrna Beach (Lytle Ave / South Causeway), plus the St. Johns River', coast: 'atl' },

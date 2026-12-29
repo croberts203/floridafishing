@@ -59,6 +59,19 @@ try { scripts.forEach(s => new vm.Script(s)); ok(scripts.length > 0, `page scrip
   const ga = d => R.ruleOn(R.SE_REGS.GA.sp.redfish, new Date(d + 'T12:00:00').getTime()).bag;
   ok(ga('2026-12-31') === '5 per person' && ga('2027-01-01') === '3 per person', 'Georgia redfish limit changes on Jan 1, 2027');
   ok(R.rulesState(at(41.5, -82.7)) === null && R.rulesState(at(27.9, -82.45)) === 'FL', 'an unknown state never gets Florida rules');
+  // Florida season pages: generated from regs.js, and right on the days a season flips
+  const SP = require('./season_pages.js'), fp = d => fs.readdirSync(d, { recursive: true }).filter(f => /\.(html|js|css)$/.test(f)).sort();
+  ok(JSON.stringify(fp(path.join(tmp, 'florida'))) === JSON.stringify(fp(path.join(root, 'florida'))) && fp(path.join(tmp, 'florida')).every(f => fs.readFileSync(path.join(tmp, 'florida', f), 'utf8') === fs.readFileSync(path.join(root, 'florida', f), 'utf8')), 'florida/ matches src/ (edit src/regs.js or src/season_pages.js)');
+  const pg = vm.createContext({ Intl, Date, document: {}, navigator: {} }); vm.runInContext(fs.readFileSync(path.join(tmp, 'florida/rules.js'), 'utf8') + ';this.T=(a,b)=>{const s={lat:a,lng:b,water:"inshore"};return inFLBox(s)?flRegion(s).id:null}', pg);
+  ok(pg.T(27.9, -82.5) === 'tb' && pg.T(24.6, -81.6) === 'sw' && pg.T(40, -75) === null, 'florida/rules.js finds the region for a location');
+  const Z = (id, k) => SP.FISH.find(f => f.id === id).zones[k], ss = (id, k, y) => SP.status(Z(id, k), y);
+  [['snook', 'ne', '2027-01-31', 'closed'], ['snook', 'ne', '2027-02-01', 'open'], ['snook', 'tb', '2027-02-28', 'closed'], ['snook', 'tb', '2028-02-29', 'closed'], ['snook', 'tb', '2027-03-01', 'open'], ['snook', 'sw', '2027-09-15', 'closed'], ['snook', 'pan', '2027-09-15', 'open'],
+    ['redfish', 'irl', '2027-05-01', 'release'], ['trout', 'pan', '2027-02-10', 'closed'], ['trout', 'irl', '2027-01-01', 'open'], ['flounder', 'fl', '2027-10-14', 'open'], ['flounder', 'fl', '2027-10-15', 'closed'], ['flounder', 'fl', '2027-12-01', 'open'],
+    ['redsnapper', 'gulf', '2027-01-04', 'open'], ['redsnapper', 'gulf', '2027-01-05', 'check'], ['redsnapper', 'atl', '2027-01-01', 'check'], ['gag', 'gulf', '2027-08-31', 'closed'], ['gag', 'gulf', '2027-09-01', 'check'], ['gag', 'atl', '2027-05-01', 'open'], ['gag', 'atl', '2027-08-02', 'closed'], ['tarpon', 'fl', '2027-06-01', 'release']]
+    .forEach(([id, k, y, want]) => { const g = ss(id, k, y).s; ok(g === want, `season page: ${id} ${k} ${y} → ${g}`); });
+  const cf = (id, k, len, y = '2027-04-01') => SP.checkFish(Z(id, k), len, ss(id, k, y))[0];
+  ok(cf('snook', 'ne', 32) === 1 && cf('snook', 'ne', 32.25) === 0 && cf('snook', 'tb', 33) === 1 && cf('snook', 'ne', 30, '2027-07-01') === 0, 'size checker: snook slot and closure');
+  ok(cf('trout', 'ne', 20) === 0 && cf('trout', 'tb', 20) === 1 && cf('redfish', 'irl', 20) === 0 && cf('mangrove', 'state', 10) === 1 && cf('mangrove', 'fed', 11) === 0 && cf('redsnapper', 'gulf', 20) === 0 && cf('blackdrum', 'fl', 30) === 1, 'size checker: trout, redfish, snapper, drum');
   fs.rmSync(tmp, { recursive: true, force: true });
   console.log(fail ? `\n${fail} check(s) failed` : '\nall checks passed'); process.exit(fail ? 1 : 0);
 })();
