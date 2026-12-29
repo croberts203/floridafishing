@@ -53,7 +53,7 @@ module.exports = function build(out) {
       const L = SPECIES.filter(s => !seen.has(s.id) && speciesFits(s, { lat, lng, water: k })).sort((a, b) => k === 'fresh' || k === 'greatlakes' ? 0 : (a.grp === 'Freshwater') - (b.grp === 'Freshwater')).slice(0, 10); if (!L.length) continue; L.forEach(s => seen.add(s.id));
       const reg = regionOf(lat, lng, k);
       secs.push(`<h2>${label}</h2>` + L.map(s => { const cur = s.seasons && s.seasons[reg] || (s.season && reg === 'SA' ? s.season : null), best = cur ? cur.map((v, i) => v >= 8 ? MON[i] : 0).filter(Boolean) : [];
-        const where = GENERIC_WHERE[s.id] || (JAX.test(s.where) ? '' : s.where), tip = JAX.test(s.tips || '') ? '' : s.tips;
+        const where = GENERIC_WHERE[s.id] || (JAX.test(s.where) ? '' : s.where), tip = JAX.test(s.tips || '') ? '' : (s.tips || '').replace(/\bFWC\b/g, st === 'FL' ? 'FWC' : 'the state agency');
         return `<h3>${esc(s.name)}</h3>${best.length && best.length < 12 ? `<p class="m">Best months: ${best.join(', ')}</p>` : ''}<p>${esc([where, tip].filter(Boolean).join(' '))}${s.bait && s.bait.length && !s.bait.some(b => JAX.test(b)) ? ` <span class="m">Try: ${esc(s.bait.slice(0, 3).join(', ').toLowerCase())}.</span>` : ''}</p>`; }).join(''));
     }
     const near = PLACES.filter(q => q !== p).sort((a, b) => km(p, a) - km(p, b)).slice(0, 6), sr = STATE_REGS[st];
