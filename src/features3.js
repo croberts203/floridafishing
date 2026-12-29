@@ -134,6 +134,17 @@ function lurePick(spc, sp, t, day) {
   const bait = !state.fly ? list.find(x => NATURAL_BAIT.test(x) && x !== pick) : null;
   return { pick, why, bait };
 }
+// Can you keep it? Season, size and bag for the pick, so nobody plans a dinner around a closed fish.
+function keepLine(id, sp) {
+  const t = state.day0 + 43200e3, st = regStatus(id, t, sp), stt = rulesState(sp), salt = !['fresh', 'greatlakes'].includes(sp.water);
+  const r = stt === 'FL' ? ruleOn(flRule(id, sp), t) : stt && salt && SE_REGS[stt] && SE_REGS[stt].sp[id] ? ruleOn(SE_REGS[stt].sp[id], t) : null;
+  const S = stt && STATE_REGS[stt], url = r && r.url || (S ? (salt && S[2] ? S[2] : S[1]) : 'https://www.fisheries.noaa.gov/state-recreational-fishing-websites');
+  const link = `<a href="${esc(url)}" target="_blank" rel="noopener">Official rules</a>`;
+  const txt = !st.open ? (st.until ? `Harvest is closed through ${esc(st.until)}. Catch and release only.` : 'None may be kept here. Catch and release only.')
+    : !r ? `We don’t have the limits for this fish at this spot. Check before keeping one.`
+    : `${st.verify ? esc(r.season) + '. ' : ''}<b>Size:</b> ${esc(r.size)}. <b>Bag:</b> ${esc(r.bag)}.`;
+  return `<div class="small" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--line)" data-keep="${esc(harvestLabel(st))}"><b>Can you keep it?</b> ${harvestTag(st)}<div style="margin-top:4px">${txt} ${link}</div></div>`;
+}
 function bestBetCard(r, sp, c, day, wins) {
   if (!r) return '';
   const w = (wins || []).slice().sort((a, b) => b.peak - a.peak)[0];
@@ -146,7 +157,7 @@ function bestBetCard(r, sp, c, day, wins) {
     ${row('⏰', 'Best time', w ? fmtT(w.a) + ' – ' + fmtT(w.b) : fmtT(r.bestStart) + ' – ' + fmtT(r.bestEnd), w && w.why && w.why.length ? esc(w.why.slice(0, 2).join(' · ')) : '')}
     ${lp ? row('🪝', state.fly ? 'Fly' : 'Lure', esc(lp.pick), esc(lp.why) + (lp.bait ? ' · or ' + esc(lp.bait) : '')) : ''}
     ${col ? row('🎨', 'Color', esc(col.c), esc(col.why || '')) : ''}
-  </div>${lp ? myShopLine(lp.pick + (col ? ' in ' + col.c : '')) : ''}</div>`;
+  </div>${keepLine(r.sp.id, sp)}${lp ? myShopLine(lp.pick + (col ? ' in ' + col.c : '')) : ''}</div>`;
 }
 
 // ---------- My tackle shop: pick a preferred local store from a map search within a chosen radius ----------

@@ -1,7 +1,7 @@
 // Florida recreational regulations. REGS holds statewide rules, with Northeast Florida values where a rule is regional;
 // FL_REGIONAL below replaces those by FWC management region / coast. Checked against each FWC species page on 2026-12-28.
 // closed: [[startMonth, startDay, endMonth, endDay]] (1-based, inclusive). Always confirm at MyFWC.com before keeping fish.
-const REGS_CHECKED = '2026-12-28';
+const REGS_CHECKED = '2026-12-28' /* bonefish, permit, gray snapper, black sea bass, striped bass: 2026-12-29 */;
 const REGS = {
   snook: { size: '28–32" total length (slot)', bag: '1 per person', season: 'Closed Dec 15 – Jan 31 and Jun 1 – Aug 31', closed: [[12, 15, 1, 31], [6, 1, 8, 31]], notes: 'Hook and line only. A snook permit is required along with your saltwater license.', url: 'https://myfwc.com/fishing/saltwater/recreational/snook/' },
   redfish: { size: '18–27" total length (slot)', bag: '1 per person, 4 per vessel', season: 'Open year-round', notes: 'Northeast management region. Hook-and-line only; no gigging, spearing or snatching.', url: 'https://myfwc.com/fishing/saltwater/recreational/red-drum/' },
@@ -18,6 +18,11 @@ const REGS = {
   king: { size: '24" fork length minimum', bag: '2 per person', season: 'Open year-round', notes: 'Atlantic state waters. Hook and line or spearing only.', url: 'https://myfwc.com/fishing/saltwater/recreational/king-mackerel/' },
   tripletail: { size: '18" total length minimum', bag: '2 per person', season: 'Open year-round', notes: 'Hook and line only; no snatch hooks.', url: 'https://myfwc.com/fishing/saltwater/recreational/tripletail/' },
   mahi: { size: '20" fork length minimum (Atlantic)', bag: '5 per person, 30 per private vessel (Atlantic)', season: 'Open year-round', notes: '', url: 'https://myfwc.com/fishing/saltwater/recreational/dolphinfish/' },
+  bonefish: { checked: '2026-12-29', size: '—', bag: 'Catch and release only', season: 'Catch and release only, all year', noKeep: true, notes: '', url: 'https://myfwc.com/fishing/saltwater/recreational/bonefish/' },
+  permit: { checked: '2026-12-29', size: '11–22" fork length (slot)', bag: '2 per person; may include 1 over 22", no more than 2 over 22" per vessel', season: 'Open year-round', notes: 'Outside the Special Permit Zone. Inside it (south of Cape Florida on the Atlantic side, Biscayne Bay south of Rickenbacker Causeway, the Keys, and south of Cape Sable on the Gulf side) the limits are stricter and the season closes Apr 1 – Jul 31.', url: 'https://myfwc.com/fishing/saltwater/recreational/permit/' },
+  mangrove: { checked: '2026-12-29', size: '10" total length minimum (state waters)', bag: '5 per person, within the 10-fish snapper total (state waters)', season: 'Open year-round', notes: 'Federal waters: 12" minimum, 10 per person within the snapper total. Biscayne National Park has its own rules.', url: 'https://myfwc.com/fishing/saltwater/recreational/snappers/' },
+  seabass: { checked: '2026-12-29', size: '13" total length minimum (Atlantic)', bag: '7 per person (Atlantic)', season: 'No closed season listed by FWC', notes: 'Hook and line or spear only. A dehooking tool and non-stainless hooks are required, and non-offset circle hooks north of 28° N.', url: 'https://myfwc.com/fishing/saltwater/recreational/black-sea-bass/' },
+  striperfw: { checked: '2026-12-29', size: 'No minimum in most waters; only 6 may be 24" or longer', bag: '20 per day (striped, white and hybrid bass combined)', season: 'Open year-round', notes: 'Stricter limits: Suwannee River and waters north and west of it, 3 per day, 18" minimum. Lower Ochlockonee River, 3 per day, only 1 may be 24" or longer.', url: 'https://myfwc.com/fishing/freshwater/regulations/general/' },
   jack: { size: 'None', bag: 'Unregulated species', season: 'Open year-round', notes: '', url: 'https://myfwc.com/fishing/saltwater/recreational/' },
   reef: { size: 'Varies by species', bag: 'Varies — snapper/grouper aggregates', season: 'Several species have closed or very short seasons (e.g., red snapper, gag/black grouper)', notes: 'Too many species and changes to list here — check FWC/federal rules before every trip.', url: 'https://myfwc.com/fishing/saltwater/recreational/', verify: true },
   bass: { size: 'No minimum; only 1 may be 16" or longer', bag: '5 black bass per day', season: 'Open year-round', notes: 'Some lakes and Fish Management Areas have special rules.', url: 'https://myfwc.com/fishing/freshwater/regulations/general/' },
@@ -65,7 +70,16 @@ function flRegion(sp) {
   }
   return pick([['bb', 28.1558], ['tb', 27.4986], ['sb', 27.0788], ['ch', 26.2538], ['sw', -90]]);
 }
+// Special Permit Zone (permit fish), from the FWC permit page: south of 25°40' N on the Atlantic side, Biscayne Bay south of
+// Rickenbacker Causeway, Florida Bay and the Keys, and south of 25°09' N west of Cape Sable.
+function inPermitZone(sp) {
+  const { lat, lng } = sp;
+  if (lng <= -81.1) return lat < 25.15;
+  return lat < 25.667 || (lat < 25.745 && lng < -80.165 && lng > -80.35);
+}
 const FL_REGIONAL = {
+  permit: (rg, sp) => !inPermitZone(sp) ? {} : { size: '22" fork length minimum', bag: '1 per person, 2 per vessel', season: 'Closed Apr 1 – Jul 31', closed: [[4, 1, 7, 31]], notes: 'Special Permit Zone: south of Cape Florida on the Atlantic side, Biscayne Bay south of Rickenbacker Causeway, the Keys, and south of Cape Sable on the Gulf side.' },
+  seabass: (rg, sp) => FL_REGIONS[rg].coast !== 'gulf' || (rg === 'sw' && sp.lat < 25.4) ? {} : { size: '10" total length minimum (Gulf state waters)', bag: '100 lb per person (Gulf state waters)', notes: 'Hook and line or spear only. Non-stainless, non-offset circle hooks and a dehooking tool are required.' },
   redfish: rg => rg === 'irl'
     ? { size: 'None may be kept', bag: 'Catch and release only', season: 'No harvest in the Indian River Lagoon region', noKeep: true, notes: 'Applies from New Smyrna Beach to the Martin–Palm Beach county line.' }
     : { bag: ['ne', 'bb', 'pan'].includes(rg) ? '1 per person, 4 per vessel' : '1 per person, 2 per vessel', notes: 'Hook and line or cast net only.' },
@@ -108,19 +122,27 @@ function closedUntil(ranges, t) {
   }
   return null;
 }
+// { open: true, known: false } means the app has no rule for this fish here: never show that as open, say to check first.
+// verify: true means the rule is only a pointer (many species, or set by proclamation). Use harvestTag() to show a status.
 // { open } or { open: false, until } — until is null when there is no reopening date (catch and release, or season not announced)
 function regStatus(id, t, sp) {
   const where = sp || spot(), web = typeof WEB_BUILD !== 'undefined', st = web ? rulesState(where) : 'FL';
   if (web && st !== 'FL') {
     const se = st && !['fresh', 'greatlakes'].includes(where.water) && SE_REGS[st], r = se && ruleOn(se.sp[id], t);
-    if (!r) return { open: true };
+    if (!r) return { open: true, known: false };
     if (r.noKeep) return { open: false, until: null };
-    const until = seClosed(r, t, where); return until ? { open: false, until } : { open: true };
+    const until = seClosed(r, t, where); return until ? { open: false, until } : { open: true, verify: !!r.verify };
   }
-  const r = ruleOn(flRule(id, where), t); if (!r) return { open: true };
+  const r = ruleOn(flRule(id, where), t); if (!r) return { open: true, known: false };
   if (r.noKeep) return { open: false, until: null };
   const until = closedUntil(r.closed, t);
-  return until ? { open: false, until } : { open: true };
+  return until ? { open: false, until } : { open: true, verify: !!r.verify };
+}
+// The one-word status shown beside a fish. Green OPEN only when there is a confirmed rule and the season is open.
+function harvestLabel(st) { return !st.open ? (st.until ? 'CLOSED' : 'RELEASE ONLY') : st.known === false || st.verify ? 'CHECK FIRST' : 'OPEN'; }
+function harvestTag(st) {
+  const l = harvestLabel(st);
+  return l === 'CHECK FIRST' ? '<span class="tag">Check first</span>' : l === 'OPEN' ? '<span class="score s4" style="font-size:12px">OPEN</span>' : `<span class="score" style="background:var(--bad);color:#fff;font-size:12px">${l}</span>`;
 }
 function regJurisdiction(spot) {
   if (spot.water === 'fresh') return 'Florida freshwater rules (statewide)';

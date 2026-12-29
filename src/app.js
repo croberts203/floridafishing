@@ -256,7 +256,8 @@ function viewForecast() {
   const bedR = res.find(x => x.bed);
   if (bedR) alerts.push(`<b>Bream beds:</b> within a few days of the full moon — check shallow sandy flats for bedding bluegill and shellcracker.`);
   const rs = regStatus(r.sp.id, state.day0 + 43200e3);
-  if (!rs.open) alerts.push(`<b>${esc(r.sp.name)} harvest is closed${rs.until ? `</b> through ${rs.until}` : ' here</b>'} — catch and release only.`);
+  if (!rs.open && !(WEB && featOn('bestbet'))) alerts.push( // the best bet card says it
+    `<b>${esc(r.sp.name)} harvest is closed${rs.until ? `</b> through ${rs.until}` : ' here</b>'} — catch and release only.`);
   const sf = safety(sp, state.day0);
   if (sf.f === 0) alerts.push(`<b>Not a boating day for this spot:</b> ${esc(sf.why)} from NWS Jacksonville. See the marine forecast below, or let “Pick a spot” find an inshore option.`);
   if (c.pressure === 'pf') alerts.push(`<b>Post-front:</b> bluebird skies after a front usually slow the bite. Fish slower, deeper, and target the warmest part of the day.`);
@@ -277,7 +278,7 @@ function viewForecast() {
   if (WEB && featOn('week')) html += viewWeek();
   // other species
   if (state.spId === 'auto' && (!WEB || featOn('others'))) {
-    html += `<div class="card"><h2>Other good bets</h2>${res.slice(1, 6).map(x => `<div class="pick" data-sp="${x.sp.id}">${Art.fish(x.sp.id, { w: 70, cls: 'thumb' })}<div class="nm"><b>${esc(x.sp.name)}</b><span class="small muted">best ${fmtT(x.bestStart)} – ${fmtT(x.bestEnd)}</span></div>${badge(x.day)}</div>`).join('')}<div class="note">Tap a species to forecast it.</div></div>`;
+    html += `<div class="card"><h2>Other good bets</h2>${res.slice(1, 6).map(x => `<div class="pick" data-sp="${x.sp.id}">${Art.fish(x.sp.id, { w: 70, cls: 'thumb' })}<div class="nm"><b>${esc(x.sp.name)}</b><span class="small muted">best ${fmtT(x.bestStart)} – ${fmtT(x.bestEnd)}${regStatus(x.sp.id, state.day0 + 43200e3, sp).open ? '' : ' · <span style="color:var(--bad)">release only</span>'}</span></div>${badge(x.day)}</div>`).join('')}<div class="note">Tap a species to forecast it.</div></div>`;
   }
   // tides
   if (day.ext.length && (!WEB || featOn('tides'))) {
@@ -335,7 +336,7 @@ function viewPickSpot() {
   if (!rows.length) return '';
   const blocked = spots().map(sp => ({ sp, sf: safety(sp, c0) })).filter(x => x.sf.f === 0);
   return `<div class="card"><h2>Pick a spot${state.spId !== 'auto' ? ' for ' + esc(SPMAP[state.spId].name) : ''}</h2>
-   ${rows.map((x, i) => `<div class="pick" data-gospot="${esc(x.sp.id)}">${Art.fish(x.best.sp.id, { w: 70, cls: 'thumb' })}<div class="nm"><b>${i === 0 ? '★ ' : ''}${esc(x.sp.name)}</b><span class="small muted">${esc(x.best.sp.name)} · ${fmtT(x.best.bestStart)} – ${fmtT(x.best.bestEnd)}${x.sf.why ? ' · ' + esc(x.sf.why) : ''}</span></div>${badge(x.v)}</div>`).join('')}
+   ${rows.map((x, i) => `<div class="pick" data-gospot="${esc(x.sp.id)}">${Art.fish(x.best.sp.id, { w: 70, cls: 'thumb' })}<div class="nm"><b>${i === 0 ? '★ ' : ''}${esc(x.sp.name)}</b><span class="small muted">${esc(x.best.sp.name)} · ${fmtT(x.best.bestStart)} – ${fmtT(x.best.bestEnd)}${regStatus(x.best.sp.id, state.day0 + 43200e3, x.sp).open ? '' : ' · <span style="color:var(--bad)">release only</span>'}${x.sf.why ? ' · ' + esc(x.sf.why) : ''}</span></div>${badge(x.v)}</div>`).join('')}
    ${blocked.length ? `<div class="note">Left out for boating safety: ${blocked.map(b => esc(b.sp.name)).join(', ')} (${esc(blocked[0].sf.why)}).</div>` : ''}
    <div class="note">Ranks every spot by its best bite window, then discounts spots the marine forecast makes unsafe or rough. Tap a spot to switch to it.</div></div>`;
 }
@@ -343,16 +344,16 @@ function viewPickSpot() {
 function regsCard(spc, sp) {
   const r = REGS[spc.id];
   if (WEB) { const st = rulesState(sp || spot()); if (st !== 'FL') return `<div class="card"><h2 style="margin:0">Rules: ${esc(spc.name)}</h2>${stateRegsBody(st, sp || spot(), spc.id)}${allRulesBtn(st, sp)}</div>`; }
-  if (!r) return '';
+  if (!r && !WEB) return '';
   const st = regStatus(spc.id, state.day0 + 43200e3, sp);
-  return `<div class="card"><div class="hrow"><h2 style="flex:1;margin:0">Rules: ${esc(spc.name)}</h2>${st.open ? '<span class="score s4" style="font-size:12px">OPEN</span>' : '<span class="score" style="background:var(--bad);color:#fff;font-size:12px">' + (st.until ? 'CLOSED' : 'RELEASE ONLY') + '</span>'}</div>${regsBody(spc.id, sp)}${WEB ? allRulesBtn() : ''}</div>`;
+  return `<div class="card"><div class="hrow"><h2 style="flex:1;margin:0">Rules: ${esc(spc.name)}</h2>${harvestTag(st)}</div>${regsBody(spc.id, sp)}${WEB ? allRulesBtn() : ''}</div>`;
 }
 function regsBody(id, sp) {
   if (WEB) { const st = rulesState(sp || spot()); if (st !== 'FL') return stateRegsBody(st, sp || spot(), id); }
-  const raw = flRule(id, sp || spot()), r = ruleOn(raw, state.day0 + 43200e3); if (!r) return '<div class="small muted">No regulation summary for this species — check MyFWC.com.</div>';
+  const raw = flRule(id, sp || spot()), r = ruleOn(raw, state.day0 + 43200e3); if (!r) return '<div class="small muted">We don’t have a rule summary for this fish here. Check <a href="https://myfwc.com/fishing/saltwater/recreational/" target="_blank" rel="noopener">MyFWC.com</a> before keeping one.</div>';
   return `<div class="grid2" style="margin-top:8px"><div class="kv"><b style="font-size:14px">${esc(r.size)}</b><span>Size</span></div><div class="kv"><b style="font-size:14px">${esc(r.bag)}</b><span>Bag limit</span></div></div>
    <div class="small" style="margin-top:6px"><b>Season:</b> ${esc(r.season)}${r.notes ? ' · ' + esc(r.notes) : ''}</div>${WEB ? ruleChangeNote(raw) + flNearNote(id, sp || spot()) : ''}
-   ${WEB && state.geo ? `<div class="note">${esc(geoRegsNote())}</div>` : ''}<div class="note">${esc(regJurisdiction(sp || spot()))}. Summary checked ${REGS_CHECKED}${r.verify ? ' — <b>not fully confirmed, verify</b>' : ''}. Rules change; confirm at <a href="${esc(r.url)}" target="_blank" rel="noopener">MyFWC.com</a> before keeping fish.</div>`;
+   ${WEB && state.geo ? `<div class="note">${esc(geoRegsNote())}</div>` : ''}<div class="note">${esc(regJurisdiction(sp || spot()))}. Summary checked ${r.checked || REGS_CHECKED}${r.verify ? ' — <b>not fully confirmed, verify</b>' : ''}. Rules change; confirm at <a href="${esc(r.url)}" target="_blank" rel="noopener">MyFWC.com</a> before keeping fish.</div>`;
 }
 
 function viewConditions(c) {

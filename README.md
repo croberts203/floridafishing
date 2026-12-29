@@ -26,4 +26,5 @@ a red ✗ means a generated file was edited by hand or something broke. Before p
 - Marine forecast: fetched live from api.weather.gov (NWS Jacksonville CWF, zones AMZ452/AMZ472).
 - Tides: computed in the page; times usually within ~15 min of NOAA, heights ~0.5 ft. Not for navigation.
 - Regulations: Florida and state summaries re-checked 2026-12-28 against the agency pages (Louisiana 2026-11-23). Florida rules follow the FWC region the spot is in (`FL_REGIONS`, `FL_REGIONAL` in `src/regs.js`). For an announced change add `next: { from: "YYYY-MM-DD", ...new values }` to a rule; it switches on by itself.
+- Harvest status: always show it with `harvestTag(regStatus(...))`. A fish with no rule on file, or a rule marked `verify`, says "Check first". Never show Open for it.
 - Catch log: saved in each phone's browser (localStorage).

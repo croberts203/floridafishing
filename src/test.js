@@ -39,7 +39,7 @@ try { scripts.forEach(s => new vm.Script(s)); ok(scripts.length > 0, `page scrip
   cases.forEach(([t, want]) => ok(days(t) === want, `advisory days: ${t} → ${days(t)}`));
   // rules: right Florida region, right season, and dated changes switch on by themselves
   const rc = vm.createContext({ natState: () => null, spot: () => null });
-  vm.runInContext('const WEB_BUILD=true;' + ['regs.js', 'regs_se.js'].map(f => fs.readFileSync(path.join(__dirname, f), 'utf8')).join('\n') + fs.readFileSync(path.join(__dirname, 'app_web.js'), 'utf8').match(/function rulesState.*/)[0] + ';this.R={flRegion,flRule,regStatus,ruleOn,SE_REGS,rulesState,st:(id,ymd,sp)=>regStatus(id,new Date(ymd+"T12:00:00").getTime(),sp)}', rc);
+  vm.runInContext('const WEB_BUILD=true;' + ['regs.js', 'regs_se.js'].map(f => fs.readFileSync(path.join(__dirname, f), 'utf8')).join('\n') + fs.readFileSync(path.join(__dirname, 'app_web.js'), 'utf8').match(/function rulesState.*/)[0] + ';this.R={harvestLabel,flRegion,flRule,regStatus,ruleOn,SE_REGS,rulesState,st:(id,ymd,sp)=>regStatus(id,new Date(ymd+"T12:00:00").getTime(),sp)}', rc);
   const R = rc.R, at = (lat, lng, water = 'inshore') => ({ lat, lng, water });
   [['Mayport', 30.398, -81.428, 'ne'], ['Palatka', 29.65, -81.63, 'ne'], ['Ponce Inlet', 29.08, -80.92, 'ne'], ['Titusville', 28.62, -80.80, 'irl'], ['Stuart', 27.2, -80.2, 'irl'], ['Miami', 25.77, -80.14, 'se'], ['Key West', 24.55, -81.78, 'sw'], ['Islamorada', 24.92, -80.63, 'sw'], ['Flamingo', 25.14, -80.92, 'sw'],
     ['Naples', 26.13, -81.81, 'sw'], ['Fort Myers', 26.64, -81.87, 'ch'], ['Sarasota', 27.33, -82.55, 'sb'], ['Tampa', 27.9, -82.45, 'tb'], ['Cedar Key', 29.13, -83.04, 'bb'], ['Steinhatchee', 29.67, -83.4, 'bb'], ['Ochlockonee Bay', 29.98, -84.4, 'bb'], ['Apalachicola', 29.72, -84.98, 'pan'], ['Pensacola', 30.35, -87.2, 'pan']]
@@ -49,6 +49,13 @@ try { scripts.forEach(s => new vm.Script(s)); ok(scripts.length > 0, `page scrip
   ok(!R.st('trout', '2027-02-10', at(30.35, -87.2)).open && R.st('trout', '2027-03-01', at(30.35, -87.2)).open, 'Panhandle seatrout closed in February only');
   ok(!R.st('trout', '2026-12-31', at(28.62, -80.80)).open && R.st('trout', '2027-01-01', at(28.62, -80.80)).open, 'Indian River Lagoon seatrout reopens Jan 1');
   ok(!R.st('snook', '2027-01-31', at(25.77, -80.14)).open && R.st('snook', '2027-02-01', at(25.77, -80.14)).open && !R.st('snook', '2027-02-01', at(27.9, -82.45)).open, 'snook seasons differ by coast');
+  // never call a fish OPEN without a confirmed rule
+  const lab = (id, d, sp) => R.harvestLabel(R.st(id, d, sp));
+  ok(lab('bonefish', '2026-12-29', at(24.55, -81.78)) === 'RELEASE ONLY', 'bonefish can never be kept in Florida');
+  ok(lab('permit', '2027-05-10', at(24.92, -80.63)) === 'CLOSED' && lab('permit', '2027-08-01', at(24.92, -80.63)) === 'OPEN', 'permit closed Apr 1 to Jul 31 in the Keys');
+  ok(lab('permit', '2027-05-10', at(25.70, -80.23)) === 'CLOSED' && lab('permit', '2027-05-10', at(25.79, -80.12)) === 'OPEN' && lab('permit', '2027-05-10', at(26.13, -81.81)) === 'OPEN', 'permit zone line: south Biscayne Bay in, Miami Beach and Naples out');
+  ok(/^13"/.test(R.flRule('seabass', at(30.398, -81.428)).size) && /^10"/.test(R.flRule('seabass', at(29.13, -83.04)).size), 'black sea bass size differs by coast');
+  ok(lab('tautog', '2026-12-29', at(30.398, -81.428)) === 'CHECK FIRST' && lab('snook', '2026-12-29', at(30.398, -81.428)) === 'CLOSED' && lab('reef', '2026-12-29', at(30.398, -81.1, 'offshore')) === 'CHECK FIRST', 'fish with no confirmed rule say Check first, never Open');
   const ga = d => R.ruleOn(R.SE_REGS.GA.sp.redfish, new Date(d + 'T12:00:00').getTime()).bag;
   ok(ga('2026-12-31') === '5 per person' && ga('2027-01-01') === '3 per person', 'Georgia redfish limit changes on Jan 1, 2027');
   ok(R.rulesState(at(41.5, -82.7)) === null && R.rulesState(at(27.9, -82.45)) === 'FL', 'an unknown state never gets Florida rules');
