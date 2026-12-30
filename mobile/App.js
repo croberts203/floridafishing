@@ -199,7 +199,6 @@ function Main() {
         setSupportMultipleWindows={false}
         allowFileAccess={false}
         bounces={false}
-        decelerationRate="normal"
         textZoom={100}
       />
       <Scanner
