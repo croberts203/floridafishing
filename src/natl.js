@@ -49,6 +49,13 @@ function natTideExtremes(stationId) {
 }
 async function nearestStations(lat, lng) { const j = await getJSON(`${TIDE_API}?nearest=${lat.toFixed(4)},${lng.toFixed(4)}`); return j.stations || []; }
 
+// Two-week and month tide tables (tides/, built by tide_pages.js) for the closest place, if there is one within 25 km
+function tidePageLink(sp) {
+  if (sp.lat == null) return '';
+  const d = p => Math.hypot(p[2] - sp.lat, (p[3] - sp.lng) * Math.cos(sp.lat * Math.PI / 180)) * 111.2, p = [...TIDE_PAGES].sort((a, b) => d(a) - d(b))[0];
+  return d(p) < 25 ? ` <a href="https://fishforecast.net/tides/${p[0]}/" target="_blank" rel="noopener"><b>${esc(p[1])} tide chart: two weeks or a whole month</b></a>` : '';
+}
+
 // ---- Weather (Open-Meteo, no key) → automatic Conditions ----
 function natWeather(sp) {
   if (sp.lat == null) return null;
@@ -274,7 +281,7 @@ function fwLookup(lat, lng) {
   if (hit && (hit.kind || Date.now() - (hit.t || 0) < 864e5)) return hit; // re-check "nothing found" after a day
   once('fw:' + k, async () => {
     const j = await getJSON(`${TIDE_API}?water=${k}`);
-    if (j.error && j.kind == null) return; // service busy: try again later
+    if (j.error && j.kind == null) throw new Error(j.error); // service busy: let once() wait before asking again (returning here asked again on every redraw)
     NAT.fw[k] = { kind: j.kind || null, name: j.name || null, acres: j.acres || null, withinM: j.withinM ?? null, t: Date.now() }; lsSet('ff.fw', NAT.fw);
   });
   if (hit) return hit;

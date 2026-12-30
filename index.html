@@ -1510,6 +1510,7 @@ const Art = (() => {
   return { fish, scene, logo, photo, has: (id) => !!S[id] || !!PHOTO[id] };
 })();
 
+const TIDE_PAGES=[["jacksonville-beach-fl","Jacksonville Beach",30.2833,-81.3867],["mayport-fl","Mayport",30.3982,-81.4279],["jacksonville-fl","Jacksonville",30.32,-81.6583],["fernandina-beach-fl","Fernandina Beach",30.6714,-81.4658],["st-augustine-fl","St. Augustine",29.8567,-81.2633],["daytona-beach-fl","Daytona Beach",29.1467,-80.9633],["cocoa-beach-fl","Cocoa Beach",28.3683,-80.6],["sebastian-inlet-fl","Sebastian Inlet",27.86,-80.4483],["stuart-fl","Stuart",27.2,-80.2583],["miami-fl","Miami",25.7683,-80.1317],["islamorada-fl","Islamorada",24.925,-80.6317],["key-west-fl","Key West",24.5557,-81.8079],["naples-fl","Naples",26.1317,-81.8075],["fort-myers-fl","Fort Myers",26.6478,-81.8711],["sarasota-fl","Sarasota",27.3317,-82.545],["tampa-bay-fl","Tampa Bay",27.7606,-82.6269],["clearwater-beach-fl","Clearwater Beach",27.9783,-82.8317],["crystal-river-fl","Crystal River",28.8983,-82.5983],["cedar-key-fl","Cedar Key",29.135,-83.0317],["apalachicola-fl","Apalachicola",29.7244,-84.9806],["panama-city-beach-fl","Panama City Beach",30.2138,-85.8786],["destin-fl","Destin",30.395,-86.5133],["pensacola-fl","Pensacola",30.4044,-87.2112],["gulf-shores-al","Gulf Shores",30.2483,-87.6683],["tybee-island-ga","Tybee Island",32.0347,-80.903],["savannah-ga","Savannah",32.0817,-81.0917],["hilton-head-sc","Hilton Head",32.22,-80.6683],["charleston-sc","Charleston",32.7808,-79.9236],["myrtle-beach-sc","Myrtle Beach",33.655,-78.9183],["wrightsville-beach-nc","Wrightsville Beach",34.2133,-77.7867],["outer-banks-nc","Outer Banks",35.91,-75.5917],["virginia-beach-va","Virginia Beach",36.8433,-75.9717],["ocean-city-md","Ocean City",38.3283,-75.0917],["cape-may-nj","Cape May",38.9683,-74.96],["montauk-ny","Montauk",41.0483,-71.9594],["newport-ri","Newport",41.5043,-71.3261],["chatham-ma","Chatham",41.6885,-69.9511],["galveston-tx","Galveston",29.31,-94.7933],["port-aransas-tx","Port Aransas",27.8397,-97.0725],["south-padre-island-tx","South Padre Island",26.0731,-97.1675],["san-diego-ca","San Diego",32.7156,-117.1767]];
 // ===== Standalone website extras (floridafishing.com): live NWS marine forecast, GPS =====
 const NWS = (() => {
   const DAYS = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
@@ -1690,6 +1691,13 @@ function natTideExtremes(stationId) {
   return c ? c.ext : [];
 }
 async function nearestStations(lat, lng) { const j = await getJSON(`${TIDE_API}?nearest=${lat.toFixed(4)},${lng.toFixed(4)}`); return j.stations || []; }
+
+// Two-week and month tide tables (tides/, built by tide_pages.js) for the closest place, if there is one within 25 km
+function tidePageLink(sp) {
+  if (sp.lat == null) return '';
+  const d = p => Math.hypot(p[2] - sp.lat, (p[3] - sp.lng) * Math.cos(sp.lat * Math.PI / 180)) * 111.2, p = [...TIDE_PAGES].sort((a, b) => d(a) - d(b))[0];
+  return d(p) < 25 ? ` <a href="https://fishforecast.net/tides/${p[0]}/" target="_blank" rel="noopener"><b>${esc(p[1])} tide chart: two weeks or a whole month</b></a>` : '';
+}
 
 // ---- Weather (Open-Meteo, no key) → automatic Conditions ----
 function natWeather(sp) {
@@ -1916,7 +1924,7 @@ function fwLookup(lat, lng) {
   if (hit && (hit.kind || Date.now() - (hit.t || 0) < 864e5)) return hit; // re-check "nothing found" after a day
   once('fw:' + k, async () => {
     const j = await getJSON(`${TIDE_API}?water=${k}`);
-    if (j.error && j.kind == null) return; // service busy: try again later
+    if (j.error && j.kind == null) throw new Error(j.error); // service busy: let once() wait before asking again (returning here asked again on every redraw)
     NAT.fw[k] = { kind: j.kind || null, name: j.name || null, acres: j.acres || null, withinM: j.withinM ?? null, t: Date.now() }; lsSet('ff.fw', NAT.fw);
   });
   if (hit) return hit;
@@ -2230,7 +2238,7 @@ function viewForecast() {
   }
   // tides
   if (day.ext.length && (!WEB || featOn('tides'))) {
-    html += `<div class="card"><h2>Tides <span class="small muted">· ${esc(sp.src || '')}</span></h2><div class="tides">${day.ext.map(e => `<div class="tide">${e.type === 'H' ? '▲ High' : '▼ Low'} <b>${fmtT(e.t)}</b> · ${e.h.toFixed(1)} ft</div>`).join('')}</div><div class="note">${WEB && sp.station ? `NOAA tide predictions for <a href="https://tidesandcurrents.noaa.gov/noaatidepredictions.html?id=${esc(sp.station.id)}" target="_blank" rel="noopener">${esc(sp.station.name)} (${esc(sp.station.id)})</a>, heights in feet above MLLW. Wind and river flow can shift real water levels.` : 'Predicted from NOAA Mayport (8720218) tide harmonics; times are usually within ~15 min, heights within ~0.5 ft. Wind and river flow can shift real water levels.'}</div></div>`;
+    html += `<div class="card"><h2>Tides <span class="small muted">· ${esc(sp.src || '')}</span></h2><div class="tides">${day.ext.map(e => `<div class="tide">${e.type === 'H' ? '▲ High' : '▼ Low'} <b>${fmtT(e.t)}</b> · ${e.h.toFixed(1)} ft</div>`).join('')}</div><div class="note">${WEB && sp.station ? `NOAA tide predictions for <a href="https://tidesandcurrents.noaa.gov/noaatidepredictions.html?id=${esc(sp.station.id)}" target="_blank" rel="noopener">${esc(sp.station.name)} (${esc(sp.station.id)})</a>, heights in feet above MLLW. Wind and river flow can shift real water levels.${tidePageLink(sp)}` : 'Predicted from NOAA Mayport (8720218) tide harmonics; times are usually within ~15 min, heights within ~0.5 ft. Wind and river flow can shift real water levels.'}</div></div>`;
   }
   // sun & moon
   const maj = day.majors.filter(t => t >= state.day0 && t < state.day0 + 864e5).sort((x, y) => x - y);

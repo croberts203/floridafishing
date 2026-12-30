@@ -30,6 +30,10 @@ try { scripts.forEach(s => new vm.Script(s)); ok(scripts.length > 0, `page scrip
   ok(res.every(r => r.day >= 0 && r.day <= 100 && r.series.length === 96), 'scores are 0-100 with 96 time steps');
   ok(day.ast.sunrise && day.ast.sunset && day.ast.sunset > day.ast.sunrise, 'sunrise/sunset computed');
   ok(!SPECIES.some(s => !Array.isArray(s.temp) || s.temp.length !== 4), 'every species has a temperature range');
+  // tide chart pages: every place has a page, a real station id and sensible averages; a busy lookup service must wait, not loop
+  { const T = require('./tide_pages.js'); ok(T.PL.length >= 40 && new Set(T.PL.map(T.slug)).size === T.PL.length && T.PL.every(p => /^\d{7}$/.test(p.id) && p.range > .3 && p.range < 12 && p.small <= p.big && fs.existsSync(path.join(tmp, 'tides', T.slug(p), 'index.html')) && (!p.times || fs.existsSync(path.join(tmp, 'times', p.times, 'index.html')))), `tide charts: ${T.PL.length} places`);
+    try { new vm.Script(fs.readFileSync(path.join(tmp, 'tides/tides.js'), 'utf8')); ok(true, 'tides.js parses'); } catch (e) { ok(false, 'tides.js parses: ' + e.message); }
+    ok(/j\.error && j\.kind == null\) throw/.test(fs.readFileSync(path.join(__dirname, 'natl.js'), 'utf8')), 'water-type lookup backs off when the service is busy'); }
   // advisories written in the forecast text must be flagged on the right days (safety)
   const hh = vm.runInNewContext('(' + fs.readFileSync(path.join(__dirname, 'natl.js'), 'utf8').match(/function headlineHazards[\s\S]*?\n}/)[0] + ')');
   const days = (t, from = '2026-12-27') => ['2026-12-27', '2026-12-28', '2026-12-29', '2026-12-30'].map(d => { const r = hh([t], from, d); return r.gale ? 'G' : r.sca ? 'S' : '-'; }).join('');
