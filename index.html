@@ -2873,14 +2873,16 @@ var pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in windo
 function loadAlerts() {
   const uid = Cloud.user ? Cloud.user.id : null;
   if (!Cloud.sb || ALERT.uid === uid) return;
-  ALERT.uid = uid; ALERT.rules = null;
-  if (pushSupported()) navigator.serviceWorker.ready.then(r => r.pushManager.getSubscription()).then(s => { ALERT.push = !!s; render(); }).catch(() => { });
+  ALERT.uid = uid; ALERT.rules = null; PHONEAL.ok = false;
+  if (PHONE_ALERTS) phoneAlertStatus();
+  else if (pushSupported()) navigator.serviceWorker.ready.then(r => r.pushManager.getSubscription()).then(s => { ALERT.push = !!s; render(); }).catch(() => { });
   if (!uid) { ALERT.rules = []; return; }
-  Cloud.sb.from('forecast_alerts').select('id, spot, species, min_score, days, sca, fly, enabled, last_run').order('created_at').then(r => { ALERT.rules = r.error ? [] : r.data; render(); });
+  Cloud.sb.from('forecast_alerts').select('id, spot, species, min_score, days, sca, fly, enabled, last_run').order('created_at').then(r => { ALERT.rules = r.error ? [] : r.data; render(); if (!r.error) { PHONEAL.ok = true; phoneAlertsSoon(); } });
 }
 function u8(b64) { const s = atob(b64.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - b64.length % 4) % 4)); return Uint8Array.from(s, c => c.charCodeAt(0)); }
 async function enablePush() {
   if (!Cloud.user) { toast('Sign in first'); return; }
+  if (PHONE_ALERTS) { await phoneAlertsOn(); return; }
   if (isIOS && !isStandalone()) { pushHelp(); return; }
   if (!pushSupported()) { toast('This browser can’t receive notifications'); return; }
   const perm = await Notification.requestPermission();
@@ -2897,6 +2899,7 @@ async function enablePush() {
   } catch (e) { toast('Couldn’t turn on notifications'); console.warn(e); }
 }
 async function testPush() {
+  if (PHONE_ALERTS) { FBNative.notifyTest().then(() => toast('Test on its way')).catch(() => toast('Couldn’t send a test')); return; }
   const s = (await Cloud.sb.auth.getSession()).data.session; if (!s) return;
   const r = await fetch(ALERT_FN + '?test', { method: 'POST', headers: { Authorization: 'Bearer ' + s.access_token, apikey: SB_KEY } });
   const j = await r.json().catch(() => ({}));
@@ -2921,9 +2924,9 @@ function openAlertForm(pre = {}) {
    <label>Species</label><select id="alSp"><option value="auto">Any species (best bet)</option>${pool.map(s => `<option value="${s.id}"${s.id === spc ? ' selected' : ''}>${esc(s.name)}</option>`).join('')}</select>
    <div class="row"><div><label>Alert when the score reaches</label><select id="alMin">${[50, 60, 70, 80].map(v => `<option value="${v}"${v === (pre.min || 70) ? ' selected' : ''}>${v}+ (${Engine.rating(v)[0].toLowerCase()})</option>`).join('')}</select></div>
    <div><label>Days</label><select id="alDays"><option value="any">Any day</option><option value="weekend"${pre.days === 'weekend' ? ' selected' : ''}>Weekends only</option><option value="daily"${pre.days === 'daily' ? ' selected' : ''}>Every morning — today's best bite</option></select></div></div>
-   ${sp.water !== 'fresh' ? `<label class="chk"><input type="checkbox" id="alSca" checked> Also tell me about small craft advisories, gale and storm warnings here</label>` : ''}
+   ${sp.water !== 'fresh' && !PHONE_ALERTS ? `<label class="chk"><input type="checkbox" id="alSca" checked> Also tell me about small craft advisories, gale and storm warnings here</label>` : ''}
    ${state.fly ? `<label class="chk"><input type="checkbox" id="alFly" checked> Score for fly fishing</label>` : ''}
-   <div class="note">Checked about 5:40 AM, 11:40 AM and 5:40 PM Eastern. You’ll get at most one bite alert a day per alert — the best of the next 3 days.</div>
+   <div class="note">${PHONE_ALERTS ? 'Your phone sets these for the next 7 days each time you open the app, from the latest forecast. Weather can change, so check the forecast and any advisories before you go.' : 'Checked about 5:40 AM, 11:40 AM and 5:40 PM Eastern. You’ll get at most one bite alert a day per alert — the best of the next 3 days.'}</div>
    <button class="btn" data-alsave="1" style="margin-top:10px">Save alert</button></div>`;
   $('#sheet').classList.add('on');
 }
@@ -2938,9 +2941,9 @@ async function saveAlert() {
 }
 function alertsCard() {
   loadAlerts();
-  if (!Cloud.user) return `<div class="card"><h2>🔔 Bite alerts</h2><div class="small">Get a notification when your spot is going to fire, or when a small craft advisory goes up. Sign in on the Catch log tab to set alerts up.</div><button class="btn ghost" data-tabgo="log" style="margin-top:10px">Sign in</button></div>`;
+  if (!Cloud.user) return `<div class="card"><h2>🔔 Bite alerts</h2><div class="small">Get a notification when your spot is going to fire, ${PHONE_ALERTS ? 'worked out on your phone from the latest forecast' : 'or when a small craft advisory goes up'}. Sign in on the Catch log tab to set alerts up.</div><button class="btn ghost" data-tabgo="log" style="margin-top:10px">Sign in</button></div>`;
   const rules = ALERT.rules;
-  const dev = !pushSupported() && !isIOS ? '<div class="alert">This browser can’t receive notifications.</div>'
+  const dev = PHONE_ALERTS ? phoneAlertLine() : !pushSupported() && !isIOS ? '<div class="alert">This browser can’t receive notifications.</div>'
     : ALERT.push ? `<div class="small" style="margin-top:6px">✅ Notifications are on for this device. <a href="#" data-pushtest="1">Send a test</a></div>`
     : `<button class="btn" data-pushon="1" style="margin-top:10px">Turn on notifications on this device</button>${isIOS && !isStandalone() ? '<div class="small muted" style="margin-top:4px">On iPhone, add the app to your Home Screen first.</div>' : ''}`;
   return `<div class="card"><div class="hrow"><h2 style="flex:1;margin:0">🔔 Bite alerts</h2><button class="btn sm" data-aladd="1">+ Alert</button></div>${dev}
@@ -2949,7 +2952,7 @@ function alertsCard() {
     : '<div class="small muted" style="margin-top:8px">No alerts yet. Tap + Alert, or 🔔 on the forecast.</div>'}</div>`;
 }
 document.addEventListener('click', async e => {
-  const t = e.target.closest('[data-wk],[data-flyopen],[data-pushon],[data-pushtest],[data-aladd],[data-alsave],[data-aldel],[data-tabgo],[data-albell]'); if (!t) return;
+  const t = e.target.closest('[data-wk],[data-flyopen],[data-pushon],[data-pushtest],[data-aladd],[data-alsave],[data-aldel],[data-tabgo],[data-albell],[data-phoneset]'); if (!t) return;
   const d = t.dataset;
   if (d.wk) { const [id, t0] = d.wk.split('|'); state.spotId = id; state.settings.spotId = id; state.day0 = +t0; Store.saveSettings(); render(); window.scrollTo(0, 0); return; }
   if (d.flyopen) { e.stopPropagation(); openFly(d.flyopen); return; }
@@ -2958,13 +2961,14 @@ document.addEventListener('click', async e => {
   if (d.aladd || d.albell) { if (!Cloud.user) { state.tab = 'settings'; render(); toast('Sign in to set alerts'); return; } openAlertForm(); return; }
   if (d.alsave) { saveAlert(); return; }
   if (d.aldel) { if (!confirmDelete(t)) return; await Cloud.sb.from('forecast_alerts').delete().eq('id', d.aldel); ALERT.uid = undefined; loadAlerts(); return; }
+  if (d.phoneset) { FBNative.notifySettings(); return; }
   if (d.tabgo) { state.tab = d.tabgo; render(); window.scrollTo(0, 0); return; }
 }, true);
 function confirmDelete(btn) { if (btn.dataset.armed) return true; btn.dataset.armed = '1'; btn.textContent = 'Delete?'; setTimeout(() => { if (btn.isConnected) { delete btn.dataset.armed; btn.textContent = '✕'; } }, 3000); return false; }
 document.addEventListener('change', async e => {
   if (e.target.id === 'alSpot') { openAlertForm({ spot: e.target.value, min: +$('#alMin').value, days: $('#alDays').value }); return; }
   const id = e.target.dataset && e.target.dataset.alon;
-  if (id) { const { error } = await Cloud.sb.from('forecast_alerts').update({ enabled: e.target.checked }).eq('id', id); if (error) toast('Couldn’t update'); else { const r = (ALERT.rules || []).find(x => x.id === id); if (r) r.enabled = e.target.checked; } }
+  if (id) { const { error } = await Cloud.sb.from('forecast_alerts').update({ enabled: e.target.checked }).eq('id', id); if (error) toast('Couldn’t update'); else { const r = (ALERT.rules || []).find(x => x.id === id); if (r) r.enabled = e.target.checked; phoneAlertsSoon(); } }
 });
 
 // ===== Forecast check (scores vs. your catches), map, catch photos — website build =====
@@ -3919,7 +3923,7 @@ function visitDays() {
   return v.n;
 }
 function installCard() {
-  if (isInstalled() || (state.settings.installNudge || 0) > Date.now()) return '';
+  if (window.FBNative || window.ReactNativeWebView || isInstalled() || (state.settings.installNudge || 0) > Date.now()) return '';
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
   const mobile = ios || /Android/.test(navigator.userAgent);
   // wait until it's earned a spot: a second visit, a saved spot, or an alert turned on
@@ -5578,6 +5582,75 @@ function bcFromHash() {
 window.addEventListener('hashchange', bcFromHash);
 setTimeout(bcFromHash, 0);
 
+// ===== Bite alerts in the iPhone and Android apps =====
+// Browser notifications don't exist inside the apps. Instead the page works out each alert rule for the next 7 days
+// and hands the list to the phone (FBNative.notifySet in mobile/App.js), which shows them on time with no signal.
+// Runs again each time the app is open, so the list follows the newest forecast.
+var PHONE_ALERTS = !!(window.FBNative && window.FBNative.notifySet);
+var PHONEAL = { ok: false, canAsk: true, sig: '', timer: 0, count: null };
+function phoneAlertStatus() {
+  FBNative.notifyStatus().then(s => { const ch = ALERT.push !== s.on; ALERT.push = s.on; PHONEAL.canAsk = s.canAsk; if (ch) render(); if (s.on) phoneAlertsSoon(); }).catch(() => { });
+}
+async function phoneAlertsOn() {
+  try {
+    const s = await FBNative.notifyEnable(); ALERT.push = s.on; PHONEAL.canAsk = s.canAsk;
+    if (s.on) { toast('Notifications are on for this phone'); PHONEAL.sig = ''; phoneAlertsSoon(); }
+    render();
+  } catch (e) { toast('Couldn’t turn on notifications'); }
+}
+function phoneAlertLine() {
+  if (ALERT.push) return `<div class="small" style="margin-top:6px">✅ Notifications are on for this phone.${PHONEAL.count ? ` ${PHONEAL.count} coming up in the next 7 days.` : ''} <a href="#" data-pushtest="1">Send a test</a></div>`;
+  if (!PHONEAL.canAsk) return `<div class="small" style="margin-top:6px">Notifications are off for this app.</div><button class="btn" data-phoneset="1" style="margin-top:8px">Open Settings</button>`;
+  return '<button class="btn" data-pushon="1" style="margin-top:10px">Turn on notifications on this phone</button>';
+}
+// One alert rule on one day: the best species and 2-hour window, lowered for rough water like the week planner
+function ruleBest(rule, sp, t0) {
+  let pool = SPECIES.filter(s => speciesFits(s, sp));
+  if (rule.species && rule.species !== 'auto') pool = pool.filter(s => s.id === rule.species);
+  if (!pool.length) return null;
+  const day = getDay(t0, sp), c = condAt(sp, t0), opts = { fly: !!rule.fly, usePatterns: state.settings.usePatterns, catches: state.catches, region: spotRegion(sp) };
+  const best = pool.map(s => Engine.scoreSpecies(day, s, c, opts)).sort((a, b) => b.day - a.day)[0];
+  return best ? { best, v: best.day * safety(sp, t0).f } : null;
+}
+// When to send it: 2 hours before the window, but for a bite before 7 AM, 7 PM the evening before. Morning summaries: 5:30 AM.
+function alertTime(rule, t0, start) {
+  if (rule.days === 'daily') return t0 + 5.5 * 36e5;
+  return start - t0 < 7 * 36e5 ? t0 - 5 * 36e5 : start - 2 * 36e5;
+}
+function phoneAlertList(rules, now = Date.now()) {
+  const out = [], today = midnight(now), mine = spots();
+  for (const rule of rules || []) {
+    if (!rule.enabled || !rule.spot) continue;
+    const sp = mine.find(s => s.id === rule.spot.id); if (!sp || sp.lat == null) continue;
+    for (let i = 0; i < 7; i++) {
+      const t0 = midnight(today + i * 864e5 + 36e5), dow = wall(t0 + 432e5).getDay();
+      if (rule.days === 'weekend' && dow !== 0 && dow !== 6) continue;
+      const b = ruleBest(rule, sp, t0); if (!b || !b.best.bestStart) continue;
+      if (rule.days !== 'daily' && b.v < rule.min_score) continue;
+      const at = alertTime(rule, t0, b.best.bestStart); if (at <= now) continue;
+      const tz = spotTz(sp) || undefined, tm = t => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone: tz });
+      const n = Math.round(b.v), when = new Date(b.best.bestStart).toLocaleDateString([], { weekday: 'long', timeZone: tz });
+      out.push({ at, title: `${b.best.sp.name} at ${sp.name}: ${n} (${Engine.rating(n)[0].toLowerCase()})`,
+        body: `Best bite ${when} ${tm(b.best.bestStart)} to ${tm(b.best.bestEnd)}. Check the latest forecast and advisories before you go.`, hash: '#forecast' });
+    }
+  }
+  return out.sort((a, b) => a.at - b.at).slice(0, 40);
+}
+function phoneAlertsSoon(ms = 2500) { if (!PHONE_ALERTS) return; clearTimeout(PHONEAL.timer); PHONEAL.timer = setTimeout(phoneAlertsSync, ms); }
+async function phoneAlertsSync() {
+  if (!PHONE_ALERTS || !PHONEAL.ok || ALERT.rules == null || !ALERT.push) return; // ok = rules really loaded; with no signal, keep what's already set
+  try {
+    const list = phoneAlertList(ALERT.rules), sig = JSON.stringify(list); if (sig === PHONEAL.sig) return;
+    const r = await FBNative.notifySet(list); PHONEAL.sig = sig;
+    if (PHONEAL.count !== r.scheduled) { PHONEAL.count = r.scheduled; if (state.tab === 'settings') render(); }
+  } catch (e) { console.warn('phone alerts', e); }
+}
+if (PHONE_ALERTS) {
+  const start = () => { loadAlerts(); phoneAlertsSoon(12000); }; // give tides and weather a moment to arrive
+  setTimeout(start, 4000); setInterval(phoneAlertsSync, 5 * 60e3);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { phoneAlertStatus(); phoneAlertsSoon(6000); } });
+}
+
 /* First-time tips: a short step-by-step walkthrough that dims the screen, highlights one thing at a time and points at it.
    Tour.run(id, steps, {force})  steps: [{ el: "css selector" | Element | null, title, text, place: "auto"|"above"|"below" }]
      • Runs once per id (remembered on this device) unless force is true. Steps whose element isn't on screen are skipped;
@@ -6050,7 +6123,7 @@ document.addEventListener('click', async e => {
     return;
   }
   if (d.forgot) { e.preventDefault(); const email = ($('#acEmail') || {}).value?.trim(); if (!email) { toast('Enter your email first'); return; } await Cloud.sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + '/' }); toast('Password reset email sent'); return; }
-  if (d.signout) { await Cloud.sb.auth.signOut(); toast('Signed out'); return; }
+  if (d.signout) { await Cloud.sb.auth.signOut(); if (PHONE_ALERTS) { FBNative.notifySet([]).catch(() => { }); PHONEAL.sig = ''; PHONEAL.count = null; } toast('Signed out'); return; }
   if (d.uploadlocal) { t.disabled = true; try { const n = await Cloud.uploadLocal(); toast(`Uploaded ${n} catch${n === 1 ? '' : 'es'}`); } catch (er) { toast('Upload failed'); t.disabled = false; } return; }
 });
 document.addEventListener('change', e => {

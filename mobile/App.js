@@ -10,6 +10,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Constants from 'expo-constants';
+import * as Notifications from 'expo-notifications';
 
 const APP_URL = 'https://fishforecast.net/';
 const APP_HOST = 'fishforecast.net';
@@ -17,6 +18,47 @@ const VERSION = Constants.expoConfig?.version ?? '1.0.0';
 const NAVY = '#182241', CREAM = '#fff5d9', SLATE = '#536c7c', PAPER = '#f7f3e8';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
+
+// Bite alerts. The web app works out the good bite windows; the phone schedules them itself, so they arrive with no signal.
+const CHANNEL = 'bites', MAX_ALERTS = 40; // iOS keeps at most 64 waiting per app
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }),
+});
+async function notifyReady() {
+  if (Platform.OS === 'android') {
+    await Notifications.setNotificationChannelAsync(CHANNEL, { name: 'Bite alerts', importance: Notifications.AndroidImportance.DEFAULT });
+  }
+}
+async function notifyStatus() {
+  const p = await Notifications.getPermissionsAsync();
+  return { on: !!p.granted, canAsk: !!p.canAskAgain };
+}
+async function notify(type, args = {}) {
+  if (type === 'notifyStatus') return notifyStatus();
+  if (type === 'notifySettings') { await Linking.openSettings(); return true; }
+  await notifyReady();
+  if (type === 'notifyEnable') { await Notifications.requestPermissionsAsync(); return notifyStatus(); }
+  if (type === 'notifyTest') {
+    await Notifications.scheduleNotificationAsync({
+      content: { title: 'Fish Bite Forecast', body: 'Bite alerts are working on this phone.' },
+      trigger: { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: 2, channelId: CHANNEL },
+    });
+    return true;
+  }
+  if (type === 'notifySet') { // replaces everything that was waiting
+    await Notifications.cancelAllScheduledNotificationsAsync();
+    const list = (Array.isArray(args.list) ? args.list : [])
+      .filter((n) => n && n.title && Number(n.at) > Date.now() + 5000).sort((a, b) => a.at - b.at).slice(0, MAX_ALERTS);
+    for (const n of list) {
+      await Notifications.scheduleNotificationAsync({
+        content: { title: String(n.title).slice(0, 120), body: String(n.body || '').slice(0, 300), data: { hash: String(n.hash || '') } },
+        trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(Number(n.at)), channelId: CHANNEL },
+      });
+    }
+    return { scheduled: list.length };
+  }
+  throw new Error('Unknown request');
+}
 
 // Runs in the web page before it loads. It gives the web app a small "FBNative"
 // bridge, and routes GPS and vibration through the phone's own features.
@@ -39,6 +81,11 @@ const BRIDGE = `
     version: ${JSON.stringify(VERSION)},
     scan: function(opts){ return call('scan', opts); },
     locate: function(){ return call('locate'); },
+    notifyStatus: function(){ return call('notifyStatus'); },
+    notifyEnable: function(){ return call('notifyEnable'); },
+    notifySettings: function(){ return call('notifySettings'); },
+    notifyTest: function(){ return call('notifyTest'); },
+    notifySet: function(list){ return call('notifySet', { list: list }); },
     haptic: function(kind){ window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'haptic', args: { kind: kind } })); }
   };
   var geo = navigator.geolocation;
@@ -126,6 +173,11 @@ function Main() {
     let msg; try { msg = JSON.parse(e.nativeEvent.data); } catch { return; }
     if (msg.type === 'haptic') { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {}); return; }
     if (msg.type === 'scan') { setScanId(msg.id); return; }
+    if (typeof msg.type === 'string' && msg.type.startsWith('notify')) {
+      try { reply(msg.id, true, await notify(msg.type, msg.args)); }
+      catch (err) { reply(msg.id, false, String(err?.message || err)); }
+      return;
+    }
     if (msg.type === 'locate') {
       try {
         const perm = await Location.requestForegroundPermissionsAsync();
@@ -135,6 +187,18 @@ function Main() {
       } catch (err) { reply(msg.id, false, String(err?.message || err)); }
     }
   }, [reply]);
+
+  // Tapping a bite alert opens the app on that forecast, also when the tap is what started the app.
+  const tapped = Notifications.useLastNotificationResponse();
+  const loaded = useRef(false), waiting = useRef(''), handled = useRef(null);
+  const goHash = useCallback((h) => { web.current?.injectJavaScript(`location.hash = ${JSON.stringify(h)}; true;`); }, []);
+  useEffect(() => {
+    const req = tapped?.notification?.request, h = req?.content?.data?.hash;
+    if (!req || handled.current === tapped) return;
+    handled.current = tapped;
+    if (typeof h !== 'string' || !/^#[a-z0-9=_/-]+$/i.test(h)) return;
+    if (loaded.current) goHash(h); else waiting.current = h;
+  }, [tapped, goHash]);
 
   // Links to other sites (shops, YouTube, state agencies) open in the phone's browser.
   const onShouldStart = useCallback((req) => {
@@ -181,12 +245,16 @@ function Main() {
         onShouldStartLoadWithRequest={onShouldStart}
         onOpenWindow={(e) => { const u = e.nativeEvent.targetUrl; if (u) Linking.openURL(u).catch(() => {}); }}
         onNavigationStateChange={(s) => setCanGoBack(s.canGoBack)}
-        onLoadEnd={() => SplashScreen.hideAsync().catch(() => {})}
+        onLoadEnd={() => {
+          SplashScreen.hideAsync().catch(() => {});
+          loaded.current = true;
+          if (waiting.current) { goHash(waiting.current); waiting.current = ''; }
+        }}
         onError={() => setFailed(true)}
         onContentProcessDidTerminate={() => web.current?.reload()}
         renderLoading={() => <View style={styles.loading}><ActivityIndicator color={SLATE} size="large" /></View>}
         startInLoadingState
-        applicationNameForUserAgent={`FlyBenchApp/${VERSION}`}
+        applicationNameForUserAgent={`FishBiteApp/${VERSION}`}
         contentInsetAdjustmentBehavior="never"
         automaticallyAdjustContentInsets={false}
         allowsBackForwardNavigationGestures
@@ -197,6 +265,7 @@ function Main() {
         domStorageEnabled
         javaScriptEnabled
         setSupportMultipleWindows={false}
+        limitsNavigationsToAppBoundDomains={Platform.OS === 'ios'}
         allowFileAccess={false}
         bounces={false}
         textZoom={100}
@@ -217,7 +286,7 @@ export default function App() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: NAVY },
   web: { flex: 1, backgroundColor: PAPER },
-  loading: { ...StyleSheet.absoluteFillObject, backgroundColor: PAPER, alignItems: 'center', justifyContent: 'center' },
+  loading: { ...StyleSheet.absoluteFill, backgroundColor: PAPER, alignItems: 'center', justifyContent: 'center' },
   offline: { flex: 1, backgroundColor: PAPER, alignItems: 'center', justifyContent: 'center', padding: 32 },
   offTitle: { fontSize: 22, fontWeight: '800', color: NAVY, marginBottom: 8 },
   offText: { fontSize: 16, color: SLATE, textAlign: 'center', marginBottom: 20 },

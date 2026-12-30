@@ -36,7 +36,7 @@ function visitDays() {
   return v.n;
 }
 function installCard() {
-  if (isInstalled() || (state.settings.installNudge || 0) > Date.now()) return '';
+  if (window.FBNative || window.ReactNativeWebView || isInstalled() || (state.settings.installNudge || 0) > Date.now()) return '';
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
   const mobile = ios || /Android/.test(navigator.userAgent);
   // wait until it's earned a spot: a second visit, a saved spot, or an alert turned on

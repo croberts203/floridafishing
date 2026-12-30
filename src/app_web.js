@@ -272,7 +272,7 @@ document.addEventListener('click', async e => {
     return;
   }
   if (d.forgot) { e.preventDefault(); const email = ($('#acEmail') || {}).value?.trim(); if (!email) { toast('Enter your email first'); return; } await Cloud.sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + '/' }); toast('Password reset email sent'); return; }
-  if (d.signout) { await Cloud.sb.auth.signOut(); toast('Signed out'); return; }
+  if (d.signout) { await Cloud.sb.auth.signOut(); if (PHONE_ALERTS) { FBNative.notifySet([]).catch(() => { }); PHONEAL.sig = ''; PHONEAL.count = null; } toast('Signed out'); return; }
   if (d.uploadlocal) { t.disabled = true; try { const n = await Cloud.uploadLocal(); toast(`Uploaded ${n} catch${n === 1 ? '' : 'es'}`); } catch (er) { toast('Upload failed'); t.disabled = false; } return; }
 });
 document.addEventListener('change', e => {
